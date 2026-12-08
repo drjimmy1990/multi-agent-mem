@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "description": "Canonical project-to-wing alias map shared across Antigravity (App/IDE/CLI), Codex, and Claude Code. Copy this file to archive/projects.json and add your local workspace paths. Longest path prefix wins; generic home/Desktop folders stay unmapped.",
+  "unmapped_roots": [],
+  "projects": [
+    {
+      "project_id": "memory",
+      "wing": "memory",
+      "aliases": ["memory", "multi-agent-mem", "shared-memory", "mempalace"],
+      "paths": ["D:/DEV/memory"]
+    },
+    {
+      "project_id": "web_platform",
+      "wing": "web_platform",
+      "aliases": ["web-platform", "web_platform", "frontend"],
+      "paths": ["D:/DEV/projects/web-platform"]
+    },
+    {
+      "project_id": "commerce_api",
+      "wing": "commerce_api",
+      "aliases": ["commerce-api", "commerce_api", "backend"],
+      "paths": ["D:/DEV/projects/commerce-api"]
+    },
+    {
+      "project_id": "media_studio",
+      "wing": "media_studio",
+      "aliases": ["media-studio", "media_studio"],
+      "paths": ["D:/DEV/projects/media-studio"]
+    }
+  ]
+}

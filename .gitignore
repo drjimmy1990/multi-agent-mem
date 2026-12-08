@@ -1,0 +1,46 @@
+# Python & virtual environment
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Secrets & environment files
+.env
+.env.*
+
+# Local HuggingFace / EmbeddingGemma weights (315 MB+)
+model-cache/
+
+# Personal MemPalace runtime storage & daemon logs
+palace/
+tunnels.json
+.palace.mempalace.lock
+mempalace.*.log
+*.log
+
+# Local GitNexus code index
+.gitnexus/
+
+# Redundant bootstrap archive (unpacked in memory-kit/)
+memory-kit.zip
+
+# Personal project alias map, handoff notes & local showcase sandbox
+archive/projects.json
+archive/PILOT.md
+ANTIGRAVITY-HANDOFF.md
+archive/archiver/graph_showcase.py
+
+# Personal archived session transcripts, SQLite state, scratch batches & local exports
+archive/*.sqlite
+archive/*.sqlite-shm
+archive/*.sqlite-wal
+archive/sessions/
+archive/pilot/
+archive/pilot-manifest.json
+archive/batches/
+archive/worker-*.json
+archive/result-*.json
+archive/reports/
+archive/INDEX.md
+archive/graph.html

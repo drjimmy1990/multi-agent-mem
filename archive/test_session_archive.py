@@ -1,0 +1,973 @@
+"""Isolated automated verification suite for the session archive pipeline.
+
+Covers:
+1. All 5 source adapters (Antigravity App/IDE/CLI, Codex plain/zst/archived, Claude Code JSONL).
+2. Antigravity transcript-first -> FTS search-index partial fallback -> binary .pb needs_export + WAL read-only safety.
+3. Redaction of credentials/tokens/emails/Arabic passwords before model input and MemPalace output.
+4. Double-run idempotency (stable counts & MemPalace drawer IDs).
+5. Title-only mutation (updates same drawer WITHOUT re-summarizing) vs message append (re-summarizes & updates SAME drawer).
+6. Mid-batch interrupt & resume (including crash during publish_pending AFTER remote add_drawer -> reconciles by session_key with zero duplicate drawers).
+7. Local SQLite search & open by ID + MemPalace cleanup after test.
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import sqlite3
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+ARCHIVE_DIR = Path(__file__).resolve().parent
+if str(ARCHIVE_DIR) not in sys.path:
+    sys.path.insert(0, str(ARCHIVE_DIR))
+
+from archiver.adapters import StoreRoots, discover_all_sources  # noqa: E402
+from archiver.db import ArchiveDB  # noqa: E402
+from archiver.graph import build_graph_payload  # noqa: E402
+from archiver.graph_server import create_graph_server, export_graph_html  # noqa: E402
+from archiver.kg_sync import sync_knowledge_graph  # noqa: E402
+from archiver.mempalace_client import MemPalaceClient  # noqa: E402
+from archiver.pipeline import (  # noqa: E402
+    ArchiveConfig,
+    apply_summaries,
+    open_record,
+    prepare_batches,
+    run_dry_run,
+    run_import,
+    run_inventory,
+    run_publish,
+    run_search,
+)
+from archiver.projects import ProjectResolver  # noqa: E402
+from archiver.redact import redact_text  # noqa: E402
+
+
+class SimulatedInterrupt(BaseException):
+    """Simulates Ctrl+C / process crash interrupting a batch cleanly."""
+
+
+def _write_zst_lines(path: Path, lines: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = ("\n".join(json.dumps(x, ensure_ascii=False) for x in lines) + "\n").encode("utf-8")
+    try:
+        from compression import zstd  # type: ignore[import-not-found]
+        path.write_bytes(zstd.compress(payload))
+    except ImportError:
+        import zstandard  # type: ignore[import-not-found]
+        cctx = zstandard.ZstdCompressor()
+        path.write_bytes(cctx.compress(payload))
+
+
+def _seed_synthetic_stores(home: Path, test_proj_path: str) -> dict[str, str]:
+    """Create minimal realistic synthetic stores for all 5 clients under ``home``."""
+    ids = {
+        "ag_full": "11111111-1111-4111-8111-111111111111",
+        "ag_fts": "22222222-2222-4222-8222-222222222222",
+        "ag_sub": "33333333-3333-4333-8333-333333333333",
+        "ag_ide_pb": "44444444-4444-4444-8444-444444444444",
+        "ag_cli_trunc": "55555555-5555-4555-8555-555555555555",
+        "codex_zst": "66666666-6666-4666-8666-666666666666",
+        "claude_main": "77777777-7777-4777-8777-777777777777",
+    }
+
+    # --- 1. Antigravity App (WAL SQLite + full transcript + FTS partial + subagent) ---
+    ag_root = home / ".gemini" / "antigravity"
+    ag_root.mkdir(parents=True, exist_ok=True)
+    uri_str = json.dumps(["file:///" + test_proj_path.replace("\\", "/")])
+
+    db_path = ag_root / "conversation_summaries.db"
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.executescript(
+        """
+        CREATE TABLE conversation_summaries (
+            conversation_id TEXT PRIMARY KEY,
+            title TEXT NOT NULL DEFAULT "",
+            preview TEXT NOT NULL DEFAULT "",
+            step_count INTEGER NOT NULL DEFAULT 0,
+            last_modified_time DATETIME NOT NULL,
+            workspace_uris TEXT NOT NULL,
+            parent_conversation_id TEXT NOT NULL DEFAULT "",
+            nesting_depth INTEGER NOT NULL DEFAULT 0,
+            app_data_dir TEXT NOT NULL DEFAULT "antigravity"
+        );
+        CREATE VIRTUAL TABLE conversations_fts USING fts5(
+            conversation_id UNINDEXED,
+            chunk_index UNINDEXED,
+            chunk_first_step UNINDEXED,
+            chunk_last_step UNINDEXED,
+            last_modified_time UNINDEXED,
+            step_count UNINDEXED,
+            last_step_created_at UNINDEXED,
+            archived UNINDEXED,
+            user_step_byte_offsets UNINDEXED,
+            agent_step_byte_offsets UNINDEXED,
+            title, workspace, project, user_body, agent_body
+        );
+        """
+    )
+    conn.execute(
+        "INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?,?,?,?)",
+        (ids["ag_full"], "Initial App Title", "preview", 4, "2026-12-01 10:00:00+00:00", uri_str, "", 0, "antigravity"),
+    )
+    conn.execute(
+        "INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?,?,?,?)",
+        (ids["ag_fts"], "FTS Partial Session", "preview", 2, "2026-12-02 10:00:00+00:00", uri_str, "", 0, "antigravity"),
+    )
+    conn.execute(
+        "INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?,?,?,?)",
+        (ids["ag_sub"], "Internal Subagent", "", 2, "2026-12-02 11:00:00+00:00", uri_str, ids["ag_full"], 1, "antigravity"),
+    )
+    conn.execute(
+        "INSERT INTO conversations_fts VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            ids["ag_fts"], 0, 0, 2, "2026-12-02T10:00:00Z", 2, "2026-12-02T10:05:00Z", 0, "", "",
+            "FTS Partial Session", uri_str, "",
+            "المستخدم يسأل عن استخراج مقتطفات فهرس البحث",
+            "المساعد يوضح أن البيانات مأخوذة من فهرس البحث الجزئي",
+        ),
+    )
+    conn.commit()
+    # Keep a WAL transaction committed cleanly (WAL file present on disk!)
+    conn.close()
+
+    # Write full transcript for ag_full (including secret to test redaction!)
+    full_log = ag_root / "brain" / ids["ag_full"] / ".system_generated" / "logs" / "transcript_full.jsonl"
+    full_log.parent.mkdir(parents=True, exist_ok=True)
+    full_log.write_text(
+        "\n".join(
+            json.dumps(x, ensure_ascii=False)
+            for x in [
+                {
+                    "step_index": 0,
+                    "type": "USER_INPUT",
+                    "created_at": "2026-12-01T09:00:00Z",
+                    "content": "راجع إعدادات النشر ومفتاح sk-proj-SECRET1234567890ABCDEFGH وكلمة السر mypass123 وبريد user@example.com",
+                },
+                {
+                    "step_index": 1,
+                    "type": "PLANNER_RESPONSE",
+                    "created_at": "2026-12-01T09:02:00Z",
+                    "thinking": "secret internal reasoning should be excluded",
+                    "content": "تمت مراجعة الإعدادات وتأكيد نجاح الفحص بدون تعديل الإنتاج.",
+                },
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    # --- 2. Antigravity IDE (binary .pb only -> needs_export) ---
+    ide_root = home / ".gemini" / "antigravity-ide"
+    (ide_root / "brain" / ids["ag_ide_pb"]).mkdir(parents=True, exist_ok=True)
+    pb_file = ide_root / "conversations" / f"{ids['ag_ide_pb']}.pb"
+    pb_file.parent.mkdir(parents=True, exist_ok=True)
+    pb_file.write_bytes(b"\x08\x01\x12\x04test")
+
+    # --- 3. Antigravity CLI (truncated compact transcript.jsonl -> partial) ---
+    cli_root = home / ".gemini" / "antigravity-cli"
+    cli_log = cli_root / "brain" / ids["ag_cli_trunc"] / ".system_generated" / "logs" / "transcript.jsonl"
+    cli_log.parent.mkdir(parents=True, exist_ok=True)
+    cli_log.write_text(
+        "\n".join(
+            json.dumps(x, ensure_ascii=False)
+            for x in [
+                {
+                    "step_index": 0,
+                    "type": "USER_INPUT",
+                    "created_at": "2026-12-03T12:00:00Z",
+                    "content": "افحص مسار ملفات CLI",
+                },
+                {
+                    "step_index": 1,
+                    "type": "PLANNER_RESPONSE",
+                    "created_at": "2026-12-03T12:01:00Z",
+                    "truncated_fields": ["content"],
+                    "content": "تم فحص المسار وتأكدت الصلاحيات...",
+                },
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    cli_db = cli_root / "conversation_summaries.db"
+    cconn = sqlite3.connect(str(cli_db))
+    cconn.execute(
+        """
+        CREATE TABLE conversation_summaries (
+            conversation_id TEXT PRIMARY KEY, title TEXT, preview TEXT, step_count INTEGER,
+            last_modified_time DATETIME, workspace_uris TEXT, parent_conversation_id TEXT,
+            nesting_depth INTEGER, app_data_dir TEXT
+        )
+        """
+    )
+    cconn.execute(
+        "INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?,?,?,?)",
+        (ids["ag_cli_trunc"], "", "", 2, "2026-12-03 12:01:00+00:00", uri_str, "", 0, "antigravity-cli"),
+    )
+    cconn.commit()
+    cconn.close()
+
+    # --- 4. Codex (.jsonl.zst in sessions/ + session_index.jsonl + event_msg assistant recovery) ---
+    codex_root = home / ".codex"
+    codex_root.mkdir(parents=True, exist_ok=True)
+    (codex_root / "session_index.jsonl").write_text(
+        json.dumps({"id": ids["codex_zst"], "thread_name": "Codex Zstd Thread", "updated_at": "2026-12-04T10:00:00Z"}) + "\n",
+        encoding="utf-8",
+    )
+    zst_path = codex_root / "sessions" / "2026" / "12" / "04" / f"rollout-2026-12-04T10-00-00-{ids['codex_zst']}.jsonl.zst"
+    _write_zst_lines(
+        zst_path,
+        [
+            {"ordinal": 0, "timestamp": "2026-12-04T10:00:00Z", "type": "session_meta", "payload": {"id": ids["codex_zst"], "cwd": test_proj_path, "source": "vscode"}},
+            {"ordinal": 1, "timestamp": "2026-12-04T10:00:05Z", "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "اختبار فك ضغط ملف zst في كودكس"}]}},
+            # Assistant reply ONLY in event_msg item_completed to verify fallback recovery!
+            {"ordinal": 2, "timestamp": "2026-12-04T10:00:20Z", "type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "AgentMessage", "content": [{"type": "Text", "text": "تم استخراج رد المساعد بنجاح من event_msg."}]}}},
+        ],
+    )
+
+    # --- 5. Claude Code JSONL (with custom-title, tool_result user skip, and subagent provenance) ---
+    claude_root = home / ".claude"
+    proj_dir = claude_root / "projects" / "test-proj"
+    proj_dir.mkdir(parents=True, exist_ok=True)
+    claude_file = proj_dir / f"{ids['claude_main']}.jsonl"
+    claude_file.write_text(
+        "\n".join(
+            json.dumps(x, ensure_ascii=False)
+            for x in [
+                {"type": "user", "sessionId": ids["claude_main"], "cwd": test_proj_path, "timestamp": "2026-12-05T14:00:00Z", "isSidechain": False, "message": {"role": "user", "content": "قارن بين خيارات الفهرسة في كلود كود"}},
+                # Tool-result-only user row (must be ignored)
+                {"type": "user", "sessionId": ids["claude_main"], "cwd": test_proj_path, "timestamp": "2026-12-05T14:00:30Z", "isSidechain": False, "toolUseResult": {"stdout": "ok"}, "message": {"role": "user", "content": [{"type": "tool_result", "content": "tool dump"}]}},
+                {"type": "assistant", "sessionId": ids["claude_main"], "cwd": test_proj_path, "timestamp": "2026-12-05T14:01:00Z", "isSidechain": False, "message": {"role": "assistant", "content": [{"type": "thinking", "thinking": "hidden"}, {"type": "text", "text": "تمت المقارنة واختيار SQLite مع MemPalace."}]}},
+                {"type": "custom-title", "sessionId": ids["claude_main"], "customTitle": "Claude Indexing Comparison"},
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    sub_dir = proj_dir / ids["claude_main"] / "subagents"
+    sub_dir.mkdir(parents=True, exist_ok=True)
+    (sub_dir / "agent-a1.jsonl").write_text("{}\n", encoding="utf-8")
+
+    return ids
+
+
+class TestSessionArchive(unittest.TestCase):
+    TEST_WING = "test_archive_verify_isolated"
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="session_archive_test_"))
+        self.home = self.tmp / "home"
+        self.archive_root = self.tmp / "archive"
+        self.proj_path = "D:/TEST_ARCHIVE_PROJECT"
+        self.ids = _seed_synthetic_stores(self.home, self.proj_path)
+
+        self.projects_map = self.tmp / "projects.json"
+        self.projects_map.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "unmapped_roots": [],
+                    "projects": [
+                        {
+                            "project_id": self.TEST_WING,
+                            "wing": self.TEST_WING,
+                            "aliases": [self.TEST_WING],
+                            "paths": [self.proj_path],
+                        }
+                    ],
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        self.config = ArchiveConfig(
+            archive_root=self.archive_root,
+            db_path=self.archive_root / "archive.sqlite",
+            projects_map_path=self.projects_map,
+            schema_path=ARCHIVE_DIR.parent / "memory-kit" / "session-summary.schema.json",
+            store_roots=StoreRoots.default(self.home),
+            active_grace_seconds=0,
+        )
+        self.mp = MemPalaceClient(url=self.config.mcp_url)
+        self._cleanup_test_wing()
+
+    def tearDown(self) -> None:
+        self._cleanup_test_wing()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _cleanup_test_wing(self) -> None:
+        try:
+            page = self.mp.list_drawers(wing=self.TEST_WING, room="sessions", limit=100, offset=0)
+            for d in page.get("drawers") or []:
+                self.mp.delete_drawer(d["drawer_id"])
+        except Exception:
+            pass
+
+    def test_01_redaction_strips_secrets(self) -> None:
+        raw = (
+            "key=sk-proj-SECRET1234567890ABCDEFGH\n"
+            "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature123456\n"
+            "كلمة السر: supersecret\n"
+            "postgres://admin:pass1234@db.internal:5432/prod\n"
+            "mail: test@example.com\n"
+        )
+        res = redact_text(raw)
+        self.assertTrue(res.redacted)
+        for forbidden in ("SECRET1234567890", "supersecret", "pass1234", "test@example.com", "eyJhbGci"):
+            self.assertNotIn(forbidden, res.text)
+
+    def test_02_adapters_and_inventory_dry_run(self) -> None:
+        inv = run_inventory(self.config, include_subagents=False)
+        # 5 mapped top-level + 1 unmapped ide_pb needs_export = 6 top-level (subagent skipped!)
+        self.assertEqual(inv["total_matched"], 6)
+        self.assertEqual(inv["by_source"]["antigravity"]["subagents_skipped"], 1)
+        self.assertEqual(inv["by_source"]["antigravity"]["partial"], 1)  # FTS fallback
+        self.assertEqual(inv["by_source"]["antigravity-ide"]["needs_export"], 1)  # binary .pb
+        self.assertEqual(inv["by_source"]["antigravity-cli"]["partial"], 1)  # truncated_fields
+        self.assertEqual(inv["by_source"]["codex"]["readable_full"], 1)  # zst + event_msg recovery
+        self.assertEqual(inv["by_source"]["claude"]["readable_full"], 1)  # tool_result skipped
+
+        # Dry run must NOT create archive.sqlite or any files!
+        dry = run_dry_run(self.config, projects=[self.TEST_WING])
+        self.assertEqual(dry["selected_count"], 5)
+        self.assertFalse(self.config.db_path.exists())
+
+        # Verify Codex move from sessions/ -> archived_sessions/ keeps EXACT same identity & hash!
+        resolver = ProjectResolver(self.projects_map)
+        before = discover_all_sources(self.config.store_roots, resolver, ["codex"])[0]
+        src_zst = Path(before.source_ref)
+        arch_dir = self.home / ".codex" / "archived_sessions"
+        arch_dir.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src_zst), str(arch_dir / src_zst.name))
+        after = discover_all_sources(self.config.store_roots, resolver, ["codex"])[0]
+        self.assertEqual(before.session_key, after.session_key)
+        self.assertEqual(before.content_sha256, after.content_sha256)
+
+    def test_03_double_run_title_edit_content_append_and_crash_resume(self) -> None:
+        # 1) First import + test-mock summarize + publish to isolated MemPalace wing
+        res1 = run_import(
+            self.config,
+            projects=[self.TEST_WING],
+            summarizer_mode="test-mock",
+            publish=True,
+        )
+        self.assertEqual(res1["counts"]["normalized_new"], 5)
+        self.assertEqual(res1["counts"]["summarized"], 5)
+        self.assertEqual(res1["counts"]["published_added"], 5)
+        self.assertEqual(res1["counts"]["failed"], 0)
+
+        with ArchiveDB(self.config.db_path) as db:
+            rows1 = {r["session_key"]: r for r in db.query_sessions()}
+        drawers1 = {k: r["drawer_id"] for k, r in rows1.items()}
+        self.assertEqual(len(drawers1), 5)
+        self.assertTrue(all(drawers1.values()))
+
+        # Verify secret was NOT stored in MemPalace drawer text, while session_key & local ref ARE intact!
+        ag_key = f"antigravity_{self.ids['ag_full']}"
+        drawer_data = self.mp.get_drawer(drawers1[ag_key])
+        self.assertNotIn("SECRET1234567890", drawer_data["content"])
+        self.assertNotIn("mypass123", drawer_data["content"])
+        self.assertIn(f"session_key: {ag_key}", drawer_data["content"])
+        self.assertIn("transcript.json", drawer_data["content"])
+
+        # 2) DOUBLE-RUN STABILITY: rerun identical batch -> 0 new, 0 updated, exact same drawer IDs
+        res2 = run_import(
+            self.config,
+            projects=[self.TEST_WING],
+            summarizer_mode="test-mock",
+            publish=True,
+        )
+        self.assertEqual(res2["counts"]["normalized_new"], 0)
+        self.assertEqual(res2["counts"]["title_only_updated"], 0)
+        self.assertEqual(res2["counts"]["content_changed"], 0)
+        self.assertEqual(res2["counts"]["summarized"], 0)
+        self.assertEqual(res2["counts"]["published_added"], 0)
+        self.assertEqual(res2["counts"]["published_updated"], 0)
+        self.assertEqual(res2["counts"]["published_unchanged"], 5)
+        with ArchiveDB(self.config.db_path) as db:
+            drawers2 = {r["session_key"]: r["drawer_id"] for r in db.query_sessions()}
+        self.assertEqual(drawers1, drawers2)
+        mp_list = self.mp.list_drawers(wing=self.TEST_WING, room="sessions", limit=100)
+        self.assertEqual(mp_list["total"], 5)
+
+        # 3) TITLE-ONLY MUTATION: change title in antigravity conversation_summaries.db ONLY
+        conn = sqlite3.connect(str(self.home / ".gemini" / "antigravity" / "conversation_summaries.db"))
+        conn.execute(
+            "UPDATE conversation_summaries SET title = ? WHERE conversation_id = ?",
+            ("Renamed App Title Only", self.ids["ag_full"]),
+        )
+        conn.commit()
+        conn.close()
+
+        res3 = run_import(
+            self.config,
+            projects=[self.TEST_WING],
+            summarizer_mode="test-mock",
+            publish=True,
+        )
+        self.assertEqual(res3["counts"]["title_only_updated"], 1)
+        self.assertEqual(res3["counts"]["content_changed"], 0)
+        self.assertEqual(res3["counts"]["summarized"], 0)  # MUST NOT re-summarize!
+        self.assertEqual(res3["counts"]["published_updated"], 1)
+        self.assertEqual(res3["counts"]["published_added"], 0)
+        with ArchiveDB(self.config.db_path) as db:
+            row_after_title = db.get_session(ag_key)
+        assert row_after_title is not None
+        self.assertEqual(row_after_title["drawer_id"], drawers1[ag_key])
+        self.assertEqual(row_after_title["title"], "Renamed App Title Only")
+        self.assertIn("Renamed App Title Only", self.mp.get_drawer(drawers1[ag_key])["content"])
+
+        # 4) APPENDED MESSAGE MUTATION: append new turn to ag_full transcript_full.jsonl
+        full_log = self.home / ".gemini" / "antigravity" / "brain" / self.ids["ag_full"] / ".system_generated" / "logs" / "transcript_full.jsonl"
+        with open(full_log, "a", encoding="utf-8") as f:
+            f.write(
+                json.dumps(
+                    {
+                        "step_index": 2,
+                        "type": "USER_INPUT",
+                        "created_at": "2026-12-01T09:10:00Z",
+                        "content": "أضف خطوة التحقق النهائي من السجل",
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
+
+        res4 = run_import(
+            self.config,
+            projects=[self.TEST_WING],
+            summarizer_mode="test-mock",
+            publish=True,
+        )
+        self.assertEqual(res4["counts"]["content_changed"], 1)
+        self.assertEqual(res4["counts"]["summarized"], 1)  # MUST re-summarize!
+        self.assertEqual(res4["counts"]["published_updated"], 1)
+        self.assertEqual(res4["counts"]["published_added"], 0)
+        with ArchiveDB(self.config.db_path) as db:
+            row_after_append = db.get_session(ag_key)
+        assert row_after_append is not None
+        self.assertEqual(row_after_append["drawer_id"], drawers1[ag_key])  # SAME drawer ID!
+        self.assertEqual(row_after_append["turn_count"], 3)
+        self.assertEqual(self.mp.list_drawers(wing=self.TEST_WING, room="sessions", limit=100)["total"], 5)
+
+        # 5) SEARCH & OPEN VERIFICATION
+        sres = run_search(self.config, query="Renamed App Title", projects=[self.TEST_WING], semantic=True)
+        self.assertEqual(sres["local_count"], 1)
+        self.assertGreaterEqual(sres["semantic_count"], 1)
+        opened = open_record(self.config, identifier=ag_key, show_turns="1-3")
+        self.assertTrue(opened["found"])
+        self.assertTrue(opened["transcript_exists"])
+        self.assertEqual(len(opened["turns"]), 3)
+
+    def test_04_interrupt_and_resume_with_publish_pending_reconciliation(self) -> None:
+        # Clean DB & wing for a fresh crash-and-resume simulation
+        # Phase A: interrupt mid-normalize after 2 sessions
+        seen_norm = 0
+
+        def crash_on_third_norm(stage: str, skey: str) -> None:
+            nonlocal seen_norm
+            if stage == "normalize":
+                seen_norm += 1
+                if seen_norm == 3:
+                    raise SimulatedInterrupt("power loss mid-normalize")
+
+        with self.assertRaises(SimulatedInterrupt):
+            run_import(
+                self.config,
+                projects=[self.TEST_WING],
+                summarizer_mode="none",
+                on_before_session_step=crash_on_third_norm,
+            )
+
+        with ArchiveDB(self.config.db_path) as db:
+            partial_count = len(db.query_sessions(statuses=["normalized"]))
+        self.assertEqual(partial_count, 2)
+
+        # Resume normalization -> finishes remaining 3 without redoing first 2
+        res_resume = run_import(self.config, projects=[self.TEST_WING], summarizer_mode="none")
+        self.assertEqual(res_resume["counts"]["normalized_new"], 3)
+        self.assertEqual(res_resume["counts"]["unchanged"], 2)
+
+        # Phase B: prepare worker batches, apply batch 1, prepare again -> skips already-applied!
+        bdir1 = self.tmp / "batches1"
+        prep1 = prepare_batches(self.config, out_dir=bdir1, projects=[self.TEST_WING], batch_size=2)
+        self.assertEqual(prep1["pending_sessions"], 5)
+        self.assertEqual(len(prep1["batch_files"]), 3)
+
+        # Summarize only first batch file (2 items)
+        b1_items = json.loads(Path(prep1["batch_files"][0]).read_text(encoding="utf-8"))
+        b1_results = [
+            {
+                "session_key": it["session_key"],
+                "suggested_title": None if it["source_title"] else f"عنوان مولد {i}",
+                "summary": "المطلوب: اختبار. المنفّذ والمؤكّد: نجح الاستكمال.",
+                "outcomes": ["نتيجة اختبارية"],
+                "decisions": [],
+                "open_items": [],
+                "source_turns": [str(it["excerpts"][0]["turn"])],
+            }
+            for i, it in enumerate(b1_items, start=1)
+        ]
+        res_file1 = bdir1 / "result-1.json"
+        res_file1.write_text(json.dumps(b1_results, ensure_ascii=False), encoding="utf-8")
+        applied1 = apply_summaries(self.config, result_files=[res_file1], publish=False)
+        self.assertEqual(applied1["applied_count"], 2)
+
+        # Prepare batches again -> MUST only include the remaining 3 pending sessions!
+        bdir2 = self.tmp / "batches2"
+        prep2 = prepare_batches(self.config, out_dir=bdir2, projects=[self.TEST_WING], batch_size=2)
+        self.assertEqual(prep2["pending_sessions"], 3)
+
+        # Apply remaining 3 summaries
+        rem_items = [it for f in prep2["batch_files"] for it in json.loads(Path(f).read_text(encoding="utf-8"))]
+        rem_results = [
+            {
+                "session_key": it["session_key"],
+                "suggested_title": None if it["source_title"] else f"عنوان متبقي {i}",
+                "summary": "المطلوب: استكمال الدفعة. المنفّذ: تم بنجاح.",
+                "outcomes": [],
+                "decisions": [],
+                "open_items": [],
+                "source_turns": [str(it["excerpts"][0]["turn"])],
+            }
+            for i, it in enumerate(rem_items, start=1)
+        ]
+        res_file2 = bdir2 / "result-rem.json"
+        res_file2.write_text(json.dumps(rem_results, ensure_ascii=False), encoding="utf-8")
+        applied2 = apply_summaries(self.config, result_files=[res_file2], publish=False)
+        self.assertEqual(applied2["applied_count"], 3)
+
+        # Phase C: CRASH RIGHT AFTER remote mempalace_add_drawer succeeds (before SQLite stores drawer_id!)
+        crashed_key = ""
+
+        def crash_after_first_remote_add(stage: str, skey: str) -> None:
+            nonlocal crashed_key
+            if stage == "publish_after_remote_add" and not crashed_key:
+                crashed_key = skey
+                raise SimulatedInterrupt("network drop after remote add before sqlite commit")
+
+        with self.assertRaises(SimulatedInterrupt):
+            run_publish(
+                self.config,
+                projects=[self.TEST_WING],
+                on_before_step=crash_after_first_remote_add,
+            )
+
+        with ArchiveDB(self.config.db_path) as db:
+            crashed_row = db.get_session(crashed_key)
+        assert crashed_row is not None
+        self.assertEqual(crashed_row["status"], "publish_pending")
+        self.assertEqual(crashed_row["drawer_id"], "")
+        # Remote server ALREADY has 1 drawer!
+        self.assertEqual(self.mp.list_drawers(wing=self.TEST_WING, room="sessions", limit=100)["total"], 1)
+
+        # Resume publish -> MUST reconcile crashed_key by session_key and add only remaining 4 (total = 5, ZERO dupes!)
+        pub_res = run_publish(self.config, projects=[self.TEST_WING])
+        self.assertEqual(pub_res["reconciled"], 1)
+        self.assertEqual(pub_res["added"], 4)
+        self.assertEqual(pub_res["failed"], 0)
+        self.assertEqual(self.mp.list_drawers(wing=self.TEST_WING, room="sessions", limit=100)["total"], 5)
+
+        with ArchiveDB(self.config.db_path) as db:
+            final_rows = db.query_sessions(statuses=["indexed"])
+        self.assertEqual(len(final_rows), 5)
+
+    def _seed_graph_fixtures(self) -> tuple[Path, str, str]:
+        """Populate archive DB + summary decision + pilot.sqlite + temporal KG (active & expired triples)."""
+        run_import(self.config, projects=[self.TEST_WING], summarizer_mode="test-mock", publish=False)
+
+        ag_key = f"antigravity_{self.ids['ag_full']}"
+        with ArchiveDB(self.config.db_path) as db:
+            row = db.get_session(ag_key)
+        assert row is not None
+        # Add a concrete structured decision into summary.json and a raw sentinel into transcript.json
+        sjson = Path(row["summary_json_ref"])
+        sobj = json.loads(sjson.read_text(encoding="utf-8"))
+        sobj["decisions"] = [
+            {
+                "decision": "اعتماد SQLite للقراءة فقط في مستكشف الذاكرة",
+                "reason": "حماية قواعد البيانات الأصلية من أي تعديل عرضي",
+                "source_turns": ["1", "2"],
+            }
+        ]
+        sjson.write_text(json.dumps(sobj, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        raw_sentinel = "RAW_PRIVATE_TRANSCRIPT_SENTINEL_NEVER_EXPORT_999"
+        tpath = Path(row["transcript_ref"])
+        turns = json.loads(tpath.read_text(encoding="utf-8"))
+        turns.append({"role": "user", "text": raw_sentinel, "time": "2026-12-01T09:05:00Z"})
+        tpath.write_text(json.dumps(turns, ensure_ascii=False), encoding="utf-8")
+
+        # Seed pilot.sqlite for --include-pilot verification
+        pilot_dir = self.archive_root / "pilot" / "codex" / "88888888-8888-4888-8888-888888888888"
+        pilot_dir.mkdir(parents=True, exist_ok=True)
+        pilot_t = pilot_dir / "transcript.json"
+        pilot_t.write_text(json.dumps([{"role": "user", "text": "pilot turn", "time": "2026-06-01T00:00:00Z"}]), encoding="utf-8")
+        pilot_db = self.archive_root / "pilot.sqlite"
+        pcon = sqlite3.connect(str(pilot_db))
+        pcon.execute(
+            "CREATE TABLE sessions (session_key TEXT PRIMARY KEY, source TEXT, title TEXT, title_source TEXT, "
+            "started_at TEXT, last_activity TEXT, project TEXT, summary TEXT, transcript TEXT, drawer_id TEXT)"
+        )
+        pcon.execute(
+            "INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (
+                "codex_88888888-8888-4888-8888-888888888888",
+                "codex",
+                "Pilot Baseline Session",
+                "أصلي",
+                "2026-06-01T00:00:00Z",
+                "2026-06-01T00:05:00Z",
+                self.proj_path,
+                "ملخص تجربة العينة المرجعية",
+                str(pilot_t),
+                "drawer_archive_pilot_sessions_test",
+            ),
+        )
+        pcon.commit()
+        pcon.close()
+
+        # Seed synthetic temporal KG with 1 active triple and 1 expired triple
+        palace_dir = self.tmp / "palace"
+        palace_dir.mkdir(parents=True, exist_ok=True)
+        kg_db = palace_dir / "knowledge_graph.sqlite3"
+        kcon = sqlite3.connect(str(kg_db))
+        kcon.executescript(
+            """
+            CREATE TABLE entities (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT DEFAULT 'unknown',
+                properties TEXT DEFAULT '{}', created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE triples (
+                id TEXT PRIMARY KEY, subject TEXT NOT NULL, predicate TEXT NOT NULL, object TEXT NOT NULL,
+                valid_from TEXT, valid_to TEXT, confidence REAL DEFAULT 1.0,
+                source_closet TEXT, source_file TEXT, source_drawer_id TEXT,
+                adapter_name TEXT, extracted_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            """
+        )
+        kcon.execute("INSERT INTO entities VALUES ('ent_app', 'TestApp', 'system', '{}', '2026-10-01 00:00:00')")
+        kcon.execute("INSERT INTO entities VALUES ('ent_old_db', 'OldDB', 'store', '{}', '2026-10-01 00:00:00')")
+        kcon.execute("INSERT INTO entities VALUES ('ent_new_db', 'MemPalace', 'store', '{}', '2026-12-01 00:00:00')")
+        kcon.execute(
+            "INSERT INTO triples VALUES ('t_exp', 'ent_app', 'uses_store', 'ent_old_db', '2026-10-01', '2026-11-15', 1.0, NULL, ?, NULL, NULL, '2026-10-01 00:00:00')",
+            (self.proj_path,),
+        )
+        kcon.execute(
+            "INSERT INTO triples VALUES ('t_act', 'ent_app', 'uses_store', 'ent_new_db', '2026-11-16', NULL, 1.0, NULL, ?, NULL, NULL, '2026-11-16 00:00:00')",
+            (self.proj_path,),
+        )
+        kcon.commit()
+        kcon.close()
+        return palace_dir, ag_key, raw_sentinel
+
+    def test_05_graph_payload_kg_decisions_and_pilot(self) -> None:
+        palace_dir, ag_key, _ = self._seed_graph_fixtures()
+        g_no_pilot = build_graph_payload(
+            self.config, include_pilot=False, palace_dir=palace_dir, query_mempalace=False
+        )
+        kinds = g_no_pilot["counts"]["nodes_by_kind"]
+        layers = g_no_pilot["counts"]["edges_by_layer"]
+        self.assertEqual(kinds.get("wing"), 1)
+        self.assertEqual(kinds.get("session"), 5)
+        self.assertEqual(kinds.get("decision"), 1)
+        self.assertEqual(kinds.get("entity"), 3)
+        self.assertEqual(layers.get("decisions"), 1)
+        self.assertEqual(layers.get("kg"), 2)
+
+        # Verify active vs expired temporal KG triples
+        kg_edges = {e["id"]: e for e in g_no_pilot["edges"] if e["layer"] == "kg"}
+        self.assertTrue(kg_edges["e:kg:t_act"]["active"])
+        self.assertIsNone(kg_edges["e:kg:t_act"]["valid_to"])
+        self.assertFalse(kg_edges["e:kg:t_exp"]["active"])
+        self.assertEqual(kg_edges["e:kg:t_exp"]["valid_to"], "2026-11-15")
+
+        # Verify summary decision carries reason + source_turns
+        dec_node = next(n for n in g_no_pilot["nodes"] if n["kind"] == "decision")
+        self.assertEqual(dec_node["session_key"], ag_key)
+        self.assertEqual(dec_node["source_turns"], ["1", "2"])
+        self.assertIn("قواعد البيانات", dec_node["reason"])
+
+        # Verify --include-pilot adds archive_pilot wing + pilot session
+        g_with_pilot = build_graph_payload(
+            self.config, include_pilot=True, palace_dir=palace_dir, query_mempalace=False
+        )
+        self.assertEqual(g_with_pilot["counts"]["nodes_by_kind"].get("wing"), 2)
+        self.assertEqual(g_with_pilot["counts"]["nodes_by_kind"].get("session"), 6)
+        self.assertIn("archive_pilot", [w["wing"] for w in g_with_pilot["wings"]])
+
+    def test_06_offline_export_graph_self_contained_and_no_transcript_leak(self) -> None:
+        palace_dir, ag_key, raw_sentinel = self._seed_graph_fixtures()
+        out_html = self.archive_root / "exported-graph.html"
+        res = export_graph_html(
+            self.config,
+            output_path=out_html,
+            include_pilot=True,
+            default_skin="astrolabe",
+            default_layout="timeline",
+            palace_dir=palace_dir,
+            query_mempalace=False,
+        )
+        self.assertTrue(out_html.is_file())
+        html = out_html.read_text(encoding="utf-8")
+
+        # 1. Zero external CDN URLs (<script src="http...>, <link href="http...>, @import url(http...))
+        self.assertIsNone(re.search(r"<(?:script|link)\b[^>]+https?://", html, re.I))
+        self.assertNotIn("cdn.", html.lower())
+        self.assertNotIn("gstatic.com", html.lower())
+        self.assertNotIn("fonts.googleapis.com", html.lower())
+
+        # 2. Raw transcript content MUST NEVER leak into static offline HTML
+        self.assertNotIn(raw_sentinel, html)
+
+        # 3. Embedded JSON payloads parse cleanly
+        m_boot = re.search(r'<script id="boot-config" type="application/json">(.*?)</script>', html, re.S)
+        m_data = re.search(r'<script id="graph-data" type="application/json">(.*?)</script>', html, re.S)
+        self.assertIsNotNone(m_boot)
+        self.assertIsNotNone(m_data)
+        boot = json.loads(m_boot.group(1))
+        data = json.loads(m_data.group(1))
+        self.assertEqual(boot["mode"], "offline")
+        self.assertEqual(boot["defaultSkin"], "astrolabe")
+        self.assertEqual(boot["defaultLayout"], "timeline")
+        self.assertEqual(data["counts"]["nodes"], res["counts"]["nodes"])
+        self.assertTrue(any(n.get("session_key") == ag_key for n in data["nodes"]))
+
+        # 4. New interactive controls, 6th layout ("orbital" / Solar Rings), and 6 UX upgrades present
+        for expected_token in (
+            'id="project-pills"',
+            'id="btn-move"',
+            'data-layout="orbital"',
+            'data-skin="dendrites"',
+            'data-layout="dendrites"',
+            'data-skin="obsidian"',
+            'data-layout="dandelion"',
+            'id="search-dropdown"',
+            'id="btn-recent"',
+            'id="recent-panel"',
+            'id="btn-jump-latest"',
+            'id="btn-open-items"',
+            'id="btn-export-png"',
+            'id="btn-dock-toggle"',
+            'id="btn-pan"',
+            'id="btn-fit"',
+            'id="btn-tune"',
+            'id="tune-panel"',
+            'id="btn-rearrange"',
+            'id="tune-order"',
+            'id="tune-geometry"',
+            'id="tune-speed"',
+            'id="tune-spread"',
+            'id="insp-copy-brief"',
+            'z-index: 9500',
+            'memory_graph_state_v1',
+            'Semantic Links',
+        ):
+            self.assertIn(expected_token, html)
+        out_orbital = self.archive_root / "exported-orbital.html"
+        export_graph_html(
+            self.config,
+            output_path=out_orbital,
+            include_pilot=False,
+            default_skin="nebula",
+            default_layout="orbital",
+            palace_dir=palace_dir,
+            query_mempalace=False,
+        )
+        html_orb = out_orbital.read_text(encoding="utf-8")
+        m_boot_orb = re.search(r'<script id="boot-config" type="application/json">(.*?)</script>', html_orb, re.S)
+        self.assertIsNotNone(m_boot_orb)
+        self.assertEqual(json.loads(m_boot_orb.group(1))["defaultLayout"], "orbital")
+        self.assertNotIn(raw_sentinel, html_orb)
+
+        out_dend = self.archive_root / "exported-dendrites.html"
+        export_graph_html(
+            self.config,
+            output_path=out_dend,
+            include_pilot=False,
+            default_skin="dendrites",
+            default_layout="dendrites",
+            palace_dir=palace_dir,
+            query_mempalace=False,
+        )
+        html_dend = out_dend.read_text(encoding="utf-8")
+        m_boot_dend = re.search(r'<script id="boot-config" type="application/json">(.*?)</script>', html_dend, re.S)
+        self.assertIsNotNone(m_boot_dend)
+        boot_dend = json.loads(m_boot_dend.group(1))
+        self.assertEqual(boot_dend["defaultSkin"], "dendrites")
+        self.assertEqual(boot_dend["defaultLayout"], "dendrites")
+        self.assertNotIn(raw_sentinel, html_dend)
+
+    def test_07_serve_graph_http_endpoints_and_security(self) -> None:
+        palace_dir, ag_key, raw_sentinel = self._seed_graph_fixtures()
+
+        # Non-loopback host MUST be rejected
+        with self.assertRaises(ValueError):
+            create_graph_server(self.config, host="0.0.0.0", port=0, palace_dir=palace_dir, query_mempalace=False)
+
+        # Insert an outside-archive row to verify path containment rejection (403)
+        outside_file = self.tmp / "outside_secret.json"
+        outside_file.write_text('[{"role":"user","text":"outside"}]', encoding="utf-8")
+        with ArchiveDB(self.config.db_path) as db:
+            db.upsert_session(
+                {
+                    "session_key": "codex_99999999-9999-4999-8999-999999999999",
+                    "source": "codex",
+                    "source_session_id": "99999999-9999-4999-8999-999999999999",
+                    "project_id": self.TEST_WING,
+                    "wing": self.TEST_WING,
+                    "project_status": "mapped",
+                    "title": "Outside Ref Test",
+                    "transcript_ref": str(outside_file),
+                    "status": "normalized",
+                }
+            )
+
+        server = create_graph_server(
+            self.config,
+            host="127.0.0.1",
+            port=0,
+            include_pilot=True,
+            palace_dir=palace_dir,
+            query_mempalace=False,
+        )
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{port}"
+
+        try:
+            # GET / serves live HTML
+            with urlopen(f"{base}/", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                page = resp.read().decode("utf-8")
+                self.assertIn('"mode":"live"', page)
+                self.assertNotIn(raw_sentinel, page)
+
+            # Optional local-only /showcase endpoint (present locally, omitted in public repo)
+            from archiver.graph_server import render_showcase_html
+            if render_showcase_html is not None:
+                with urlopen(f"{base}/showcase", timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    sc_html = resp.read().decode("utf-8")
+                    self.assertIsNone(re.search(r"<(?:script|link)\b[^>]+https?://", sc_html, re.I))
+                    self.assertNotIn("cdn.", sc_html.lower())
+                    self.assertNotIn(raw_sentinel, sc_html)
+
+            # GET /api/graph returns full JSON snapshot
+            with urlopen(f"{base}/api/graph", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                gdata = json.loads(resp.read().decode("utf-8"))
+                self.assertGreaterEqual(gdata["counts"]["nodes"], 10)
+                self.assertGreaterEqual(gdata["counts"]["edges"], 7)
+
+            # GET /api/search?q=... returns scored matches for Arabic & English queries with honest score fields
+            q_ar = quote("SQLite للقراءة فقط")
+            with urlopen(f"{base}/api/search?q={q_ar}&mode=local", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                sdata = json.loads(resp.read().decode("utf-8"))
+                self.assertGreaterEqual(sdata["count"], 1)
+                self.assertTrue(any(m["kind"] == "decision" for m in sdata["matches"]))
+                self.assertIn("local_score", sdata["matches"][0])
+                self.assertIn("semantic_score", sdata["matches"][0])
+
+            # GET /api/transcript with valid key + turn range
+            with urlopen(f"{base}/api/transcript?key={quote(ag_key)}&turns=1-3", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                tdata = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(tdata["session_key"], ag_key)
+                self.assertEqual(tdata["returned_turns"], 3)
+                self.assertEqual(tdata["turns"][2]["text"], raw_sentinel)
+
+            # Unknown key -> 404
+            with self.assertRaises(HTTPError) as ctx_404:
+                urlopen(f"{base}/api/transcript?key=codex_00000000-0000-4000-8000-000000000000", timeout=5)
+            self.assertEqual(ctx_404.exception.code, 404)
+
+            # Path traversal key -> 400
+            with self.assertRaises(HTTPError) as ctx_400:
+                urlopen(f"{base}/api/transcript?key={quote('../../windows/win.ini')}", timeout=5)
+            self.assertEqual(ctx_400.exception.code, 400)
+
+            # Transcript path pointing outside archive_root -> 403
+            with self.assertRaises(HTTPError) as ctx_403:
+                urlopen(f"{base}/api/transcript?key=codex_99999999-9999-4999-8999-999999999999", timeout=5)
+            self.assertEqual(ctx_403.exception.code, 403)
+
+            # POST rejected (read-only server -> 405)
+            req_post = Request(f"{base}/api/graph", data=b"{}", method="POST")
+            with self.assertRaises(HTTPError) as ctx_405:
+                urlopen(req_post, timeout=5)
+            self.assertEqual(ctx_405.exception.code, 405)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
+    def test_08_kg_sync_deterministic_and_idempotent(self) -> None:
+        palace_dir, ag_key, _ = self._seed_graph_fixtures()
+        with ArchiveDB(self.config.db_path) as db:
+            row = db.get_session(ag_key)
+        assert row is not None
+        sjson = Path(row["summary_json_ref"])
+        sobj = json.loads(sjson.read_text(encoding="utf-8"))
+        sobj["summary"] = "المطلوب: بناء مستكشف بـ Python وSQLite بدلاً من PostgreSQL. المنفّذ والمؤكّد: تم بنجاح."
+        sjson.write_text(json.dumps(sobj, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        class _FakeKGClient:
+            url = "http://127.0.0.1:0/mcp"
+
+            def __init__(self) -> None:
+                self.triples: list[dict] = []
+                self.tunnels: list[dict] = []
+
+            def status(self) -> dict:
+                return {"ok": True}
+
+            def list_drawers(self, **_: object) -> dict:
+                return {"drawers": [], "total": 0}
+
+            def list_tunnels(self, **_: object) -> list[dict]:
+                return list(self.tunnels)
+
+            def kg_query(self, *, entity: str, **_: object) -> dict:
+                facts = [t for t in self.triples if t["subject"].lower() == entity.lower()]
+                return {"facts": facts}
+
+            def kg_add(self, *, subject: str, predicate: str, obj: str, **kw: object) -> dict:
+                self.triples.append({"subject": subject, "predicate": predicate, "object": obj, **kw})
+                return {"success": True}
+
+            def create_tunnel(self, **kw: object) -> dict:
+                self.tunnels.append(dict(kw))
+                return {"success": True}
+
+        fake_mp = _FakeKGClient()
+        dry = sync_knowledge_graph(self.config, dry_run=True, palace_dir=palace_dir, client=fake_mp)  # type: ignore[arg-type]
+        self.assertTrue(dry["dry_run"])
+        self.assertGreaterEqual(dry["triples_planned"], 3)
+        self.assertEqual(dry["triples_added"], 0)
+        self.assertIn("Python", dry["entities_discovered"])
+        self.assertIn("SQLite", dry["entities_discovered"])
+        self.assertNotIn("PostgreSQL", dry["entities_discovered"])  # negated ("بدلاً من PostgreSQL")
+
+        run1 = sync_knowledge_graph(self.config, dry_run=False, palace_dir=palace_dir, client=fake_mp)  # type: ignore[arg-type]
+        self.assertEqual(run1["triples_added"], dry["triples_planned"])
+        self.assertEqual(run1["triples_skipped_existing"], 0)
+
+        run2 = sync_knowledge_graph(self.config, dry_run=False, palace_dir=palace_dir, client=fake_mp)  # type: ignore[arg-type]
+        self.assertEqual(run2["triples_added"], 0)
+        self.assertEqual(run2["triples_skipped_existing"], run1["triples_added"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

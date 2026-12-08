@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Session summary",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["session_key", "suggested_title", "summary", "outcomes", "decisions", "open_items", "source_turns"],
+  "properties": {
+    "session_key": { "type": "string", "minLength": 1 },
+    "suggested_title": { "type": ["string", "null"], "maxLength": 140 },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 2400 },
+    "outcomes": { "type": "array", "items": { "type": "string" } },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["decision", "reason", "source_turns"],
+        "properties": {
+          "decision": { "type": "string", "minLength": 1 },
+          "reason": { "type": ["string", "null"] },
+          "source_turns": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "open_items": { "type": "array", "items": { "type": "string" } },
+    "source_turns": { "type": "array", "items": { "type": "string" } }
+  }
+}
