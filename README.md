@@ -84,11 +84,11 @@ flowchart LR
 | **1. Neural Nebula 3D** — Deep-space volumetric bloom & synaptic light packets | **3D Force** — Project-clustered 3D constellation with full orbit & pan |
 | **2. Supermemory Hex** — Editorial dark grid with pill hubs & glowing hexes | **Solar Rings** — Balanced `360°` nested planetary & satellite rings |
 | **3. 3D Palace Blueprint** — Isometric CAD decks, drop-pins & holographic scanline | **Dendrite Web** — Living outward neuron arbors & budding synaptic spines |
-| **4. Synaptic Brain** — Dual-hemisphere cortical cloud & purple/cyan filaments | **Second Brain** — `360°` golden-angle phyllotaxis bursts & outer entity halo |
+| **4. Synaptic Brain** — Dual-hemisphere cortical cloud & purple/cyan filaments | **Second Brain** — True `d3-force` Velocity-Verlet MOC dandelions & `360°` equilibrium halo |
 | **5. Luxury Astrolabe** — Brushed obsidian & celestial gold orbital reticles | **Palace Tree** — Hierarchical `Wing → Session → Decision` tiers |
 | **6. Cyber Telemetry** — High-contrast neon PCB routing & rotating target locks | **Timeline** — Chronological project swimlanes with playback scrubber |
 | **7. Neural Dendrites** — Bioluminescent multipolar neuron somas & tapering dendrites | **Radial Ego** — `1-hop` / `2-hop` / `Outer` concentric focus rings |
-| **8. Second Brain** — Matte Obsidian charcoal, flat crisp dots & razor hairlines | **KG Triples** — Entity-centric predicate graph (`ACTIVE` vs dashed `EXPIRED`) |
+| **8. Second Brain** — Authentic Obsidian Graph (`🌌 Midnight` & `🌗 Charcoal` presets, `500+` atomic leaves & `🪄 Timelapse`) | **KG Triples** — Entity-centric predicate graph (`ACTIVE` vs dashed `EXPIRED`) |
 
 - **5 Toggleable Edge Layers:** `Structure`, `Summary Decisions`, `Temporal KG Triples`, `Tunnels & Cross-Wing Bridges`, and automatic client-side bilingual (Arabic + English) TF-IDF **`Semantic Links`**.
 - **Built for Daily Engineering Flow:**
@@ -96,7 +96,7 @@ flowchart LR
   - **`🕒 Recent` Chronological Drawer (`R`) & `⚡ Latest` Jump:** Newest-first (or oldest-first) feed synced with active project & backlog filters so you can jump to your latest session in one click.
   - **`📋 Open Items` Backlog Filter & `📋 Copy Brief`:** Isolate sessions with unfinished work across all projects and copy a structured Markdown continuation prompt ready to paste into any AI agent.
   - **Interactive `✋ Move` (`M` / `Alt+Drag`), `🖐 Pan` (`P` / `Space+Drag`), & `🎯 Fit` (`F`):** Drag an entire project cluster away on its own, double-click any Wing to solo-dive (`Esc` pops out), and persist state in `localStorage` + shareable URL hashes.
-  - **Tucked-Away `⚙ Studio Tuning` (`T` / `Shift+R` `🎲 Rearrange`):** Live 60-FPS sliders for **Motion Speed** (`0×` still → `2.5×`), **Layout Spread**, **Node Size**, **Glow & Sparks**, **Link Opacity**, **Arrangement Order**, **Shape Pattern**, and 1-click **`🎲 Rearrange`** on the active skin and layout.
+  - **Tucked-Away `⚙ Studio Tuning` (`T` / `Shift+R` `🎲 Rearrange`) & Obsidian Force Physics:** Live 60-FPS sliders for **Motion Speed** (`0×` still → `2.5×`), **Layout Spread**, **Node Size**, **Glow & Sparks**, **Link Opacity**, **Arrangement Order**, **Shape Pattern**, plus authentic Obsidian **`Center Force`**, **`Repel Force`**, **`Link Distance`**, **`Orphan Perimeter Halo`**, **`🪄 Timelapse`** chronological growth, and direct elastic spiderweb node dragging.
 
 ---
 

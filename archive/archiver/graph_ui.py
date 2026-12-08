@@ -136,14 +136,22 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     --glass-border-hi: rgba(56, 189, 248, 0.60);
   }
   [data-skin="obsidian"] {
-    --bg-base: #181920;
-    --glass-bg: rgba(28, 30, 38, 0.86);
-    --glass-strong: rgba(24, 26, 33, 0.95);
+    --bg-base: #1e1e1e;
+    --glass-bg: rgba(30, 31, 38, 0.88);
+    --glass-strong: rgba(24, 25, 31, 0.96);
     --accent: #7aa2f7;
     --accent-soft: rgba(122, 162, 247, 0.16);
     --accent-text: #dbeafe;
     --glass-border: rgba(148, 163, 184, 0.20);
     --glass-border-hi: rgba(122, 162, 247, 0.55);
+  }
+  [data-skin="obsidian"][data-obs-style="midnight"] {
+    --bg-base: #0d0f17;
+    --glass-bg: rgba(15, 18, 28, 0.88);
+    --glass-strong: rgba(12, 14, 22, 0.96);
+  }
+  [data-skin="obsidian"][data-obs-style="project"] {
+    --bg-base: #16171d;
   }
 
   * { box-sizing: border-box; }
@@ -471,6 +479,26 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   .tune-slider {
     width: 100%; accent-color: var(--accent); cursor: pointer; margin: 1px 0 0;
   }
+  .tune-check {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 11.5px; color: var(--text-muted); cursor: pointer; padding: 2px 0;
+  }
+  .tune-check input { accent-color: var(--accent); cursor: pointer; margin: 0; }
+  .obs-corner-bar {
+    position: fixed; top: var(--hud-top); right: 12px; z-index: 28;
+    display: none; align-items: center; gap: 5px;
+    padding: 4px 6px; border-radius: 10px;
+  }
+  .obs-corner-bar.visible { display: flex; }
+  .obs-corner-btn {
+    appearance: none; background: rgba(255, 255, 255, 0.05); color: var(--text-muted);
+    border: 1px solid var(--glass-border); border-radius: 7px;
+    padding: 4px 8px; font-size: 11.5px; font-family: var(--font-ui);
+    cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+    transition: all 0.14s ease; white-space: nowrap;
+  }
+  .obs-corner-btn:hover { color: var(--text-main); border-color: var(--glass-border-hi); background: rgba(255,255,255,0.10); }
+  .obs-corner-btn.active { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
   .tune-dot {
     width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
     box-shadow: 0 0 8px var(--accent); display: none;
@@ -804,6 +832,42 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     </div>
   </div>
 
+  <div id="tune-obsidian-sec" class="tune-sec">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+      <strong style="font-family:var(--font-display);font-size:12px;color:var(--accent-text);">🕸 Second Brain Forces</strong>
+      <span id="tune-obs-badge" class="badge">Charcoal</span>
+    </div>
+    <div class="tune-row">
+      <div class="tune-row-head"><span>Obsidian Style</span></div>
+      <select id="tune-obs-style" class="tune-select" title="Choose Obsidian Second-Brain aesthetic preset">
+        <option value="charcoal">Obsidian Classic (Charcoal + Outer Halo)</option>
+        <option value="midnight">Midnight Sphere (Colored MOC Dandelions)</option>
+        <option value="project">Project Wing Palette</option>
+      </select>
+    </div>
+    <div class="tune-row">
+      <div class="tune-row-head"><span>Center Force</span><span id="tune-obs-center-val" class="tune-val">1.00×</span></div>
+      <input id="tune-obs-center" class="tune-slider" type="range" min="0.25" max="2.2" step="0.05" value="1" />
+    </div>
+    <div class="tune-row">
+      <div class="tune-row-head"><span>Repel Force</span><span id="tune-obs-repel-val" class="tune-val">1.00×</span></div>
+      <input id="tune-obs-repel" class="tune-slider" type="range" min="0.35" max="2.2" step="0.05" value="1" />
+    </div>
+    <div class="tune-row">
+      <div class="tune-row-head"><span>Link Distance</span><span id="tune-obs-dist-val" class="tune-val">1.00×</span></div>
+      <input id="tune-obs-dist" class="tune-slider" type="range" min="0.5" max="1.9" step="0.05" value="1" />
+    </div>
+    <label class="tune-check" title="Include unlinked peripheral concept stubs &amp; un-exported notes so physics forms the 360° outer halo">
+      <span>Orphan Perimeter Halo</span>
+      <input id="tune-obs-orphans" type="checkbox" checked />
+    </label>
+    <label class="tune-check" title="Show extracted Outcome, Open Task &amp; Tag leaf dots in all 7 other layouts too (always active in Second Brain)">
+      <span>Atomic Leaves (All Layouts)</span>
+      <input id="tune-obs-atomic" type="checkbox" />
+    </label>
+    <button id="btn-obs-timelapse" class="btn" style="width:100%;justify-content:center;font-weight:600;border-color:var(--glass-border-hi);" title="Play live chronological Second-Brain growth timelapse">🪄 Timelapse Growth</button>
+  </div>
+
   <div id="tune-showcase-sec" class="tune-sec" style="display:none;">
     <a id="btn-open-showcase" class="tune-showcase-link" href="/showcase" target="_blank" rel="noopener" title="Explore interactive Brain & Second-Brain Showcase concepts">
       <span>🧠 Brain &amp; Layout Showcase</span>
@@ -811,6 +875,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     </a>
   </div>
 </aside>
+
+<!-- Subtle Obsidian Top-Right Corner Trigger (Gear + Timelapse + Style) -->
+<div id="obs-corner-bar" class="obs-corner-bar glass" aria-label="Obsidian graph quick controls">
+  <button id="btn-obs-style-quick" class="obs-corner-btn" title="Toggle Charcoal + Outer Halo vs Midnight Sphere">🌗 Charcoal</button>
+  <button id="btn-obs-timelapse-hud" class="obs-corner-btn" title="Play chronological graph timelapse">🪄</button>
+  <button id="btn-obs-gear-hud" class="obs-corner-btn" title="Open Obsidian force &amp; aesthetic settings (T)">⚙</button>
+</div>
 
 <!-- Right Slide-Over Inspector -->
 <aside id="inspector" class="inspector glass closed" aria-label="Node inspector">
@@ -922,6 +993,22 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const tuneSizeVal = document.getElementById('tune-size-val');
   const tuneGlowVal = document.getElementById('tune-glow-val');
   const tuneEdgesVal = document.getElementById('tune-edges-val');
+  const tuneObsSec = document.getElementById('tune-obsidian-sec');
+  const tuneObsBadge = document.getElementById('tune-obs-badge');
+  const tuneObsStyleEl = document.getElementById('tune-obs-style');
+  const tuneObsCenterEl = document.getElementById('tune-obs-center');
+  const tuneObsRepelEl = document.getElementById('tune-obs-repel');
+  const tuneObsDistEl = document.getElementById('tune-obs-dist');
+  const tuneObsCenterVal = document.getElementById('tune-obs-center-val');
+  const tuneObsRepelVal = document.getElementById('tune-obs-repel-val');
+  const tuneObsDistVal = document.getElementById('tune-obs-dist-val');
+  const tuneObsOrphansEl = document.getElementById('tune-obs-orphans');
+  const tuneObsAtomicEl = document.getElementById('tune-obs-atomic');
+  const btnObsTimelapse = document.getElementById('btn-obs-timelapse');
+  const obsCornerBar = document.getElementById('obs-corner-bar');
+  const btnObsStyleQuick = document.getElementById('btn-obs-style-quick');
+  const btnObsTimelapseHud = document.getElementById('btn-obs-timelapse-hud');
+  const btnObsGearHud = document.getElementById('btn-obs-gear-hud');
   const btnOpenShowcase = document.getElementById('btn-open-showcase');
 
   // Mode setup
@@ -971,9 +1058,16 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     order: 'chrono',
     geometry: 'balanced',
     seed: 0,
+    obsStyle: 'midnight',
+    obsCenter: 1.0,
+    obsRepel: 1.0,
+    obsDist: 1.0,
+    obsOrphans: false,
+    obsAtomic: false,
   });
   const VALID_TUNE_ORDERS = new Set(['chrono', 'latest', 'weight', 'source', 'kind', 'shuffle']);
   const VALID_TUNE_GEOMS = new Set(['balanced', 'spiral', 'compact']);
+  const VALID_OBS_STYLES = new Set(['charcoal', 'midnight', 'project']);
   const tuneState = { ...DEFAULT_TUNE };
 
   // Camera state (preserved across skin switches!)
@@ -1223,7 +1317,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     WING_META = new Map();
     (RAW.wings || []).forEach(w => WING_META.set(w.wing, w));
 
-    const prevPos = new Map(NODES.map(n => [n.id, { x: n.x, y: n.y, z: n.z }]));
+    const prevPos = new Map(NODES.map(n => [n.id, { x: n.x, y: n.y, z: n.z, _obsReady: Boolean(n._obsReady) }]));
     NODES = (RAW.nodes || []).map((n, idx) => {
       const old = prevPos.get(n.id);
       const wm = WING_META.get(n.wing) || { color: '#38bdf8', gold: '#f5d08a', neon: '#00f5ff', idx: 0 };
@@ -1236,14 +1330,173 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         x: old ? old.x : 0, y: old ? old.y : 0, z: old ? old.z : 0,
         tx: 0, ty: 0, tz: 0,
         px: 0, py: 0, pz: 0, scale: 1,
+        _obsReady: old ? old._obsReady : false,
       };
     });
-    BY_ID = new Map(NODES.map(n => [n.id, n]));
     EDGES = (RAW.edges || []).map((e, i) => ({
       ...e,
       speed: 0.22 + (i % 5) * 0.07,
       offset: (i * 0.17) % 1,
     }));
+
+    // Client-side Atomic Vault Expansion (Outcomes, Open Tasks, and Bilingual Concept Tags):
+    // Keeps RAW counts & other 7 layouts at exact base count, while unlocking ~425-460 nodes in Second Brain!
+    const shortLeafLabel = (txt, maxLen) => {
+      const clean = String(txt || '').replace(/\s+/g, ' ').trim();
+      return clean.length > maxLen ? clean.slice(0, maxLen - 1) + '…' : clean;
+    };
+    const existingEntityNorms = new Set(
+      NODES.filter(n => n.kind === 'entity').map(n => normalizeBilingual(n.label || n.title || ''))
+    );
+    const seenTagNorms = new Set();
+    let leafIdx = NODES.length;
+    let synthTagCount = 0;
+    let synthOrphanTagCount = 0;
+
+    const baseSessions = NODES.filter(n => n.kind === 'session');
+    baseSessions.forEach(s => {
+      const wm = WING_META.get(s.wing) || { color: '#38bdf8', gold: '#f5d08a', neon: '#00f5ff', idx: 0 };
+      const parentLabel = s.title || s.label || s.id;
+      const oldLeaf = id => prevPos.get(id);
+
+      if (Array.isArray(s.outcomes)) {
+        s.outcomes.forEach((oText, oi) => {
+          const clean = String(oText || '').trim();
+          if (!clean) return;
+          const oid = 'outcome:' + s.id + ':' + oi;
+          const old = oldLeaf(oid);
+          NODES.push({
+            id: oid,
+            kind: 'outcome',
+            wing: s.wing,
+            source: s.source,
+            date: s.date,
+            started_at: s.started_at,
+            last_activity_at: s.last_activity_at,
+            session_key: s.session_key,
+            title: clean,
+            label: shortLeafLabel(clean, 44),
+            summary: 'Outcome from session: ' + parentLabel + '\n\n' + clean,
+            _parentSessionId: s.id,
+            _atomicLeaf: true,
+            idx: leafIdx++,
+            hue: wm.color || '#38bdf8',
+            gold: wm.gold || '#f5d08a',
+            neon: wm.neon || '#00f5ff',
+            x: old ? old.x : 0, y: old ? old.y : 0, z: old ? old.z : 0,
+            tx: 0, ty: 0, tz: 0, px: 0, py: 0, pz: 0, scale: 1,
+            _obsReady: old ? old._obsReady : false,
+          });
+          EDGES.push({
+            id: 'e:out:' + s.id + ':' + oi,
+            source: s.id,
+            target: oid,
+            layer: 'structure',
+            relation: 'produced_outcome',
+            speed: 0.24 + (oi % 4) * 0.06,
+            offset: (leafIdx * 0.13) % 1,
+          });
+        });
+      }
+
+      if (Array.isArray(s.open_items)) {
+        s.open_items.forEach((tText, ti) => {
+          const clean = String(tText || '').trim();
+          if (!clean) return;
+          const tid = 'task:' + s.id + ':' + ti;
+          const old = oldLeaf(tid);
+          NODES.push({
+            id: tid,
+            kind: 'task',
+            wing: s.wing,
+            source: s.source,
+            date: s.date,
+            started_at: s.started_at,
+            last_activity_at: s.last_activity_at,
+            session_key: s.session_key,
+            title: clean,
+            label: shortLeafLabel(clean, 44),
+            summary: 'Open item from session: ' + parentLabel + '\n\n' + clean,
+            _parentSessionId: s.id,
+            _atomicLeaf: true,
+            idx: leafIdx++,
+            hue: wm.color || '#38bdf8',
+            gold: wm.gold || '#f5d08a',
+            neon: wm.neon || '#00f5ff',
+            x: old ? old.x : 0, y: old ? old.y : 0, z: old ? old.z : 0,
+            tx: 0, ty: 0, tz: 0, px: 0, py: 0, pz: 0, scale: 1,
+            _obsReady: old ? old._obsReady : false,
+          });
+          EDGES.push({
+            id: 'e:tsk:' + s.id + ':' + ti,
+            source: s.id,
+            target: tid,
+            layer: 'structure',
+            relation: 'open_task',
+            speed: 0.24 + (ti % 4) * 0.06,
+            offset: (leafIdx * 0.19) % 1,
+          });
+        });
+      }
+
+      if (synthTagCount < 170) {
+        const extraTxt = [
+          s.title || '',
+          s.summary || '',
+          ...(Array.isArray(s.outcomes) ? s.outcomes : []),
+          ...(Array.isArray(s.open_items) ? s.open_items : []),
+        ].join(' ');
+        const toks = tokenizeBilingual(extraTxt);
+        let perSessionAdded = 0;
+        for (let k = 0; k < toks.length; k++) {
+          const tk = toks[k];
+          if (tk.norm.length < 4 || existingEntityNorms.has(tk.norm) || seenTagNorms.has(tk.norm)) continue;
+          seenTagNorms.add(tk.norm);
+          const gid = 'tag:' + encodeURIComponent(tk.norm);
+          const old = oldLeaf(gid);
+          const isOrphCand = (synthTagCount % 3 === 0) && synthOrphanTagCount < 58;
+          if (isOrphCand) synthOrphanTagCount++;
+          NODES.push({
+            id: gid,
+            kind: 'tag',
+            wing: s.wing,
+            source: s.source,
+            date: s.date,
+            started_at: s.started_at,
+            last_activity_at: s.last_activity_at,
+            session_key: s.session_key,
+            title: '#' + tk.disp,
+            label: '#' + tk.disp,
+            summary: 'Concept tag extracted from session: ' + parentLabel + (s.summary ? '\n\n' + shortLeafLabel(s.summary, 280) : ''),
+            _parentSessionId: s.id,
+            _atomicLeaf: true,
+            _orphanCandidate: isOrphCand,
+            idx: leafIdx++,
+            hue: wm.color || '#38bdf8',
+            gold: wm.gold || '#f5d08a',
+            neon: wm.neon || '#00f5ff',
+            x: old ? old.x : 0, y: old ? old.y : 0, z: old ? old.z : 0,
+            tx: 0, ty: 0, tz: 0, px: 0, py: 0, pz: 0, scale: 1,
+            _obsReady: old ? old._obsReady : false,
+          });
+          EDGES.push({
+            id: 'e:tag:' + s.id + ':' + synthTagCount,
+            source: s.id,
+            target: gid,
+            layer: 'structure',
+            relation: 'vault_tag',
+            _orphanBreakable: isOrphCand,
+            speed: 0.22 + (synthTagCount % 5) * 0.05,
+            offset: (leafIdx * 0.11) % 1,
+          });
+          synthTagCount++;
+          perSessionAdded++;
+          if (perSessionAdded >= 5 || synthTagCount >= 170) break;
+        }
+      }
+    });
+
+    BY_ID = new Map(NODES.map(n => [n.id, n]));
 
     // Annotate summary decision parent sessions & open-item session index
     WING_OPEN_SESSIONS = new Map();
@@ -1447,9 +1700,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const target = setMap[grp];
         if (cb.checked) target.add(cb.value); else target.delete(cb.value);
         if (grp === 'wing') buildProjectPills();
-        if (grp !== 'layer') {
+        if (grp !== 'layer' || layout === 'dandelion') {
           computeLayoutTargets(false);
-          fitVisibleCamera();
+          if (grp !== 'layer') fitVisibleCamera();
         }
         if (recentOpen) renderRecentPanel();
         scheduleSaveState();
@@ -1457,7 +1710,49 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     });
   }
 
+  function isAtomicAllowed() {
+    return layout === 'dandelion' || Boolean(tuneState.obsAtomic);
+  }
+
+  function isObsidianOrphanActive() {
+    return layout === 'dandelion' && Boolean(tuneState.obsOrphans);
+  }
+
+  function isObsidianOrphanNode(n) {
+    if (!isObsidianOrphanActive()) return false;
+    return Boolean(n._orphanCandidate || (n.kind === 'session' && n.status === 'needs_export' && !(n.turn_count > 0)));
+  }
+
+  function isObsidianOrphanEdgeSevered(e) {
+    if (!isObsidianOrphanActive()) return false;
+    if (e._orphanBreakable) return true;
+    const sa = BY_ID.get(e.source), ta = BY_ID.get(e.target);
+    if ((sa && isObsidianOrphanNode(sa)) || (ta && isObsidianOrphanNode(ta))) {
+      return true;
+    }
+    return false;
+  }
+
   function isNodeVisible(n) {
+    if (n._atomicLeaf) {
+      if (!isAtomicAllowed()) return false;
+      if (n._orphanCandidate && layout === 'dandelion' && tuneState.obsStyle !== 'midnight' && !tuneState.obsOrphans) return false;
+      if (n.wing && filterState.wings.size > 0 && !filterState.wings.has(n.wing)) return false;
+      if (n.source && filterState.sources.size > 0 && !filterState.sources.has(n.source)) return false;
+      if (n._parentSessionId) {
+        const ps = BY_ID.get(n._parentSessionId);
+        if (ps) {
+          const stOk = filterState.statuses.has(ps.ui_status) || (ps.is_partial && filterState.statuses.has('partial'));
+          if (!stOk) return false;
+          if (openItemsOnly && (n.kind !== 'task' || !hasOpenItems(ps))) return false;
+        }
+      } else if (openItemsOnly && n.kind !== 'task') {
+        return false;
+      }
+      if (timelineCutoff && n.date && n.date > timelineCutoff) return false;
+      if (layout === 'dandelion' && obsidianSim && obsidianSim.timelapseActive && obsidianSim.visibleAtTime && !obsidianSim.visibleAtTime.has(n.id)) return false;
+      return true;
+    }
     if (!filterState.kinds.has(n.kind)) return false;
     if (n.wing && filterState.wings.size > 0 && !filterState.wings.has(n.wing)) return false;
     if (openItemsOnly) {
@@ -1486,12 +1781,14 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (n.source && filterState.sources.size > 0 && !filterState.sources.has(n.source)) return false;
     }
     if (timelineCutoff && n.kind !== 'wing' && n.date && n.date > timelineCutoff) return false;
+    if (layout === 'dandelion' && obsidianSim && obsidianSim.timelapseActive && obsidianSim.visibleAtTime && !obsidianSim.visibleAtTime.has(n.id)) return false;
     return true;
   }
 
   function isEdgeVisible(e, visSet) {
     if (!filterState.layers.has(e.layer)) return false;
     if (!visSet.has(e.source) || !visSet.has(e.target)) return false;
+    if (isObsidianOrphanEdgeSevered(e)) return false;
     if (timelineCutoff && e.layer === 'kg' && e.valid_from && e.valid_from > timelineCutoff) return false;
     return true;
   }
@@ -1506,12 +1803,16 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   function hopNeighborhood(centerId, maxHops, visSet) {
     const out = new Set([centerId]);
     let frontier = [centerId];
+    const useObsAdj = layout === 'dandelion' && obsidianSim && obsidianSim.active && obsidianSim.adjMap;
     for (let h = 0; h < maxHops; h++) {
       const next = [];
       for (const id of frontier) {
-        const list = ADJ.get(id) || [];
+        const list = (useObsAdj ? obsidianSim.adjMap.get(id) : ADJ.get(id)) || [];
         for (const item of list) {
-          if (!filterState.layers.has(item.edge.layer)) continue;
+          if (!useObsAdj) {
+            if (!filterState.layers.has(item.edge.layer)) continue;
+            if (isObsidianOrphanEdgeSevered(item.edge)) continue;
+          }
           if (visSet && !visSet.has(item.neighbor)) continue;
           if (!out.has(item.neighbor)) {
             out.add(item.neighbor);
@@ -2259,112 +2560,525 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       });
 
     } else if (layout === 'dandelion') {
-      // Obsidian "Second Brain" Dandelion Sphere + 360° Outer Halo Ring:
-      // Each Project Wing forms a dense 360° golden-angle phyllotaxis starburst inside a circular sphere
-      // connected by fine straight spokes, framed by a delicate 360° outer perimeter halo of Entities
-      // (or packed inside each project's dandelion burst when Shape Pattern = 'compact').
-      const packEntitiesInside = geom === 'compact';
-      const wingDots = new Map();
-      const haloEntities = [];
-      const hiddenWingNodes = new Map();
-
-      NODES.forEach(n => {
-        if (n.kind === 'wing') return;
-        if (!isNodeVisible(n)) {
-          const hList = hiddenWingNodes.get(n.wing) || [];
-          hList.push(n);
-          hiddenWingNodes.set(n.wing, hList);
-          return;
-        }
-        if (n.kind === 'entity' && !packEntitiesInside) {
-          haloEntities.push(n);
-        } else {
-          const list = wingDots.get(n.wing) || [];
-          list.push(n);
-          wingDots.set(n.wing, list);
-        }
-      });
-
-      const wingPlan = useWings.map(w => {
-        const items = (wingDots.get(w.wing) || []).sort(compareNodesForTune);
-        const burstR = Math.max(48, (26 + Math.sqrt(items.length) * 19.5) * coreMul);
-        return { w, items, burstR };
-      });
-
-      const hubCenters = new Map();
-      const seedPhase = seed > 0 ? ((seed * 2.094) % (Math.PI * 2)) : 0;
-      let maxClusterReach = 140 * spread;
-
-      if (wingPlan.length === 1) {
-        hubCenters.set(wingPlan[0].w.wing, { cx: 0, cy: 0 });
-        maxClusterReach = wingPlan[0].burstR + 36 * spread;
-      } else {
-        // Pack dandelion spheres cleanly inside one cohesive circular brain boundary (heaviest hub slightly inward!)
-        const sortedPlan = [...wingPlan].sort((a, b) => b.items.length - a.items.length);
-        const totalDiam = wingPlan.reduce((acc, p) => acc + p.burstR * 2 + 28 * macroMul, 0);
-        const sphereR = Math.max(155 * macroMul, totalDiam / (Math.PI * 2.15));
-        wingPlan.forEach((p, idx) => {
-          const isLargest = sortedPlan[0] && sortedPlan[0].w.wing === p.w.wing && wingPlan.length >= 4;
-          const a = (idx / wingPlan.length) * Math.PI * 2 - Math.PI * 0.65 + seedPhase;
-          const dist = isLargest ? sphereR * 0.46 : sphereR * (0.94 + (idx % 2) * 0.10);
-          const cx = Math.cos(a) * dist;
-          const cy = Math.sin(a) * dist * 0.94;
-          hubCenters.set(p.w.wing, { cx, cy });
-          maxClusterReach = Math.max(maxClusterReach, Math.hypot(cx, cy) + p.burstR);
-        });
-      }
-
-      // Place each Wing Hub and its 360° golden-angle phyllotaxis dandelion burst
-      wingPlan.forEach(({ w, items, burstR }, wIdx) => {
-        const c = hubCenters.get(w.wing) || { cx: 0, cy: 0 };
-        const wNode = BY_ID.get('wing:' + w.wing);
-        if (wNode) { wNode.tx = c.cx; wNode.ty = c.cy; wNode.tz = 0; }
-
-        const cnt = items.length;
-        const rot0 = seed * 1.618 + wIdx * 0.77;
-        items.forEach((it, i) => {
-          // True Vogel sunflower phyllotaxis (golden angle 137.508°) for crisp non-overlapping concentric starburst!
-          const phi = (i + 1) * 2.3999632 + rot0;
-          const normR = cnt <= 1 ? 0.55 : Math.sqrt((i + 0.85) / cnt);
-          const wave = geom === 'spiral' ? (0.9 + (i % 4) * 0.08) : 1.0;
-          const rr = Math.max(22 * coreMul, normR * burstR * wave);
-          it.tx = c.cx + Math.cos(phi) * rr;
-          it.ty = c.cy + Math.sin(phi) * rr;
-          it.tz = 0;
-        });
-
-        (hiddenWingNodes.get(w.wing) || []).forEach(hn => {
-          hn.tx = c.cx; hn.ty = c.cy; hn.tz = 0;
-        });
-      });
-
-      // Place outer 360° Second-Brain Perimeter Halo Ring (matching uploaded Obsidian screenshot #2!)
-      if (haloEntities.length > 0) {
-        haloEntities.sort(compareNodesForTune);
-        const haloR = maxClusterReach + 62 * macroMul;
-        const hCnt = haloEntities.length;
-        haloEntities.forEach((en, ei) => {
-          const a = (ei / hCnt) * Math.PI * 2 - Math.PI / 2 + seedPhase * 0.5;
-          const jitterR = (ei % 2 === 0 ? 0 : 14 * spread);
-          en.tx = Math.cos(a) * (haloR + jitterR);
-          en.ty = Math.sin(a) * (haloR + jitterR) * 0.95;
-          en.tz = 0;
-        });
-      }
-
-      wings.forEach((w, i) => {
-        if (hubCenters.has(w.wing)) return;
-        const a = (i / nWings) * Math.PI * 2;
-        const cx = Math.cos(a) * 440 * spread, cy = Math.sin(a) * 420 * spread;
-        const wn = BY_ID.get('wing:' + w.wing);
-        if (wn) { wn.tx = cx; wn.ty = cy; wn.tz = 0; }
-        (hiddenWingNodes.get(w.wing) || []).forEach(hn => { hn.tx = cx; hn.ty = cy; hn.tz = 0; });
-      });
+      // True Velocity-Verlet d3-force Obsidian Second-Brain Graph View Engine
+      rebuildObsidianSim(!snap && !obsidianSimForceFresh, snap ? 155 : 105);
+      obsidianSimForceFresh = false;
     }
 
     if (snap) {
       NODES.forEach(n => { n.x = n.tx; n.y = n.ty; n.z = n.tz; });
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // TRUE D3-FORCE VELOCITY-VERLET OBSIDIAN SECOND-BRAIN ENGINE
+  // ---------------------------------------------------------------------------
+  let obsidianSimForceFresh = true;
+  const obsidianSim = {
+    active: false,
+    alpha: 0,
+    alphaTarget: 0,
+    alphaDecay: 0.0228,
+    velocityDecay: 0.38,
+    nodes: [],
+    indexById: new Map(),
+    px: new Float64Array(0),
+    py: new Float64Array(0),
+    vx: new Float64Array(0),
+    vy: new Float64Array(0),
+    fx: new Float64Array(0),
+    fy: new Float64Array(0),
+    chg: new Float64Array(0),
+    cfArr: new Float64Array(0),
+    deg: new Float64Array(0),
+    isOrphan: new Uint8Array(0),
+    srcIdx: new Int32Array(0),
+    tgtIdx: new Int32Array(0),
+    linkDist: new Float64Array(0),
+    linkStr: new Float64Array(0),
+    renderEdges: [],
+    adjMap: new Map(),
+    wingRank: new Map(),
+    apexNodeIds: new Set(),
+    coreCount: 0,
+    dragIdx: -1,
+    timelapseActive: false,
+    timelapseProgress: 1.0,
+    timelapseOrder: [],
+    visibleAtTime: null,
+  };
+
+  function isObsidianMode() {
+    return skin === 'obsidian' || layout === 'dandelion';
+  }
+
+  function obsidianBgColor() {
+    if (tuneState.obsStyle === 'midnight') return '#0d0f17';
+    if (tuneState.obsStyle === 'project') return '#16171d';
+    return '#1e1e1e';
+  }
+
+  function rebuildObsidianSim(preserveCoords, prewarmTicks) {
+    const visNodes = NODES.filter(isNodeVisible);
+    const visSet = new Set(visNodes.map(n => n.id));
+    const visEdges = EDGES.filter(e => isEdgeVisible(e, visSet));
+    const N = visNodes.length;
+    const obsStyle = tuneState.obsStyle || 'midnight';
+    const isCharcoalStyle = obsStyle === 'charcoal';
+    const orphansOn = Boolean(tuneState.obsOrphans);
+    const seed = tuneState.seed || 0;
+    const distMul = (tuneState.obsDist || 1.0) * (tuneState.spread || 1.0);
+    const repelMul = tuneState.obsRepel || 1.0;
+
+    obsidianSim.active = true;
+    obsidianSim.nodes = visNodes;
+    obsidianSim.indexById = new Map(visNodes.map((n, i) => [n.id, i]));
+    obsidianSim.dragIdx = -1;
+
+    const px = new Float64Array(N);
+    const py = new Float64Array(N);
+    const vx = new Float64Array(N);
+    const vy = new Float64Array(N);
+    const fx = new Float64Array(N);
+    const fy = new Float64Array(N);
+    const chg = new Float64Array(N);
+    const cfArr = new Float64Array(N);
+    const deg = new Float64Array(N);
+    const isOrphan = new Uint8Array(N);
+    fx.fill(NaN);
+    fy.fill(NaN);
+
+    // Build MOC-centric physics links so 65-165 notes per hub pack into lush 4-6-ring dandelion spheres!
+    const wingHubIdx = new Map();
+    const sessionsByWing = new Map();
+    visNodes.forEach((n, ni) => {
+      if (n.kind === 'wing') wingHubIdx.set(n.wing, ni);
+      else if (n.kind === 'session' && !isObsidianOrphanNode(n)) {
+        if (!sessionsByWing.has(n.wing)) sessionsByWing.set(n.wing, []);
+        sessionsByWing.get(n.wing).push(n);
+      }
+    });
+    sessionsByWing.forEach(arr => arr.sort((a, b) => (b.turn_count || 0) - (a.turn_count || 0)));
+
+    const simLinks = [];
+    const seenPair = new Set();
+    const pushLink = (si, ti, rest, str, layer, isOrphanPair) => {
+      if (si === undefined || ti === undefined || si === ti) return;
+      const k = si < ti ? (si + ':' + ti) : (ti + ':' + si);
+      if (seenPair.has(k)) return;
+      seenPair.add(k);
+      simLinks.push({ si, ti, rest, str, layer: layer || 'structure', isOrphanPair: Boolean(isOrphanPair) });
+      deg[si]++;
+      deg[ti]++;
+    };
+
+    const allowStructure = filterState.layers.has('structure');
+    const wingSize = new Map();
+    visNodes.forEach(n => {
+      if (n.wing && !isObsidianOrphanNode(n)) {
+        wingSize.set(n.wing, (wingSize.get(n.wing) || 0) + 1);
+      }
+    });
+    const sortedWings = (RAW.wings || []).slice().sort((a, b) =>
+      ((wingSize.get(b.wing) || 0) - (wingSize.get(a.wing) || 0)) || String(a.wing).localeCompare(String(b.wing))
+    );
+    const wingRank = new Map(sortedWings.map((w, idx) => [w.wing, idx]));
+    const apexNodeIds = new Set();
+    obsidianSim.wingRank = wingRank;
+    obsidianSim.apexNodeIds = apexNodeIds;
+
+    const wCnt = sortedWings.length;
+    const mainWingName = wCnt > 0 ? sortedWings[0].wing : null;
+    const mainHubIdx = mainWingName ? wingHubIdx.get(mainWingName) : undefined;
+    const superCount = wCnt <= 2 ? 1 : Math.min(3, Math.ceil(wCnt * 0.5));
+    const superWings = new Set(sortedWings.slice(0, superCount).map(w => w.wing));
+    const bottomSatWing = wCnt >= 4 ? sortedWings[wCnt - 1].wing : null;
+    const upperMeshWings = sortedWings.slice(superCount, bottomSatWing ? wCnt - 1 : wCnt).map(w => w.wing);
+    const useSuperCore = isCharcoalStyle && mainHubIdx !== undefined && wingHubIdx.size > 1;
+
+    if (useSuperCore && allowStructure) {
+      // Huddle the top-ranked wings into one cohesive center-left Super-Core nucleus
+      sortedWings.slice(1, superCount).forEach(w => {
+        const wi = wingHubIdx.get(w.wing);
+        if (wi !== undefined && wi !== mainHubIdx) {
+          pushLink(mainHubIdx, wi, 16 * distMul, 0.85, 'structure', false);
+        }
+      });
+      // Asymmetric upper-right gossamer lattice + bottom lavender satellite cluster
+      for (let ui = 0; ui < upperMeshWings.length; ui++) {
+        const uIdx = wingHubIdx.get(upperMeshWings[ui]);
+        if (uIdx !== undefined) {
+          pushLink(mainHubIdx, uIdx, (140 + ui * 6) * distMul, 0.25, 'tunnels', false);
+          if (ui > 0) {
+            const prevIdx = wingHubIdx.get(upperMeshWings[ui - 1]);
+            if (prevIdx !== undefined) pushLink(prevIdx, uIdx, 48 * distMul, 0.50, 'tunnels', false);
+          }
+        }
+      }
+      if (bottomSatWing) {
+        const satIdx = wingHubIdx.get(bottomSatWing);
+        const secondHubIdx = wCnt > 1 ? wingHubIdx.get(sortedWings[1].wing) : undefined;
+        if (satIdx !== undefined) {
+          pushLink(secondHubIdx !== undefined ? secondHubIdx : mainHubIdx, satIdx, 185 * distMul, 0.26, 'tunnels', false);
+        }
+      }
+    } else if (!isCharcoalStyle && allowStructure && sortedWings.length >= 2) {
+      // Sphere-cohesion cat's-cradle tension bridges between MOC hubs so all clusters pack into a 1:1 round sphere
+      for (let ri = 0; ri < sortedWings.length; ri++) {
+        const aIdx = wingHubIdx.get(sortedWings[ri].wing);
+        const bIdx = wingHubIdx.get(sortedWings[(ri + 1) % sortedWings.length].wing);
+        if (aIdx !== undefined && bIdx !== undefined) {
+          pushLink(aIdx, bIdx, 108 * distMul, 0.16, 'tunnels', false);
+        }
+        if (ri >= 1 && mainHubIdx !== undefined && aIdx !== undefined) {
+          pushLink(mainHubIdx, aIdx, (ri <= 2 ? 104 : 114) * distMul, 0.15, 'tunnels', false);
+        }
+      }
+    }
+
+    // In Midnight mode, Rank 2's top session acts as an outer-right electric-blue focal apex cone
+    let rank2ApexIdx;
+    if (obsStyle === 'midnight' && sortedWings.length >= 3) {
+      const r2Wing = sortedWings[2].wing;
+      const r2Top = (sessionsByWing.get(r2Wing) || [])[0];
+      if (r2Top) {
+        apexNodeIds.add(r2Top.id);
+        rank2ApexIdx = obsidianSim.indexById.get(r2Top.id);
+      }
+    }
+
+    const orphanIndices = [];
+    visNodes.forEach((n, ni) => {
+      if (n.kind === 'wing') return;
+      if (isObsidianOrphanNode(n)) {
+        isOrphan[ni] = 1;
+        orphanIndices.push(ni);
+        return;
+      }
+      if (!allowStructure) return;
+      const wIdx = wingHubIdx.get(n.wing);
+      const wRank = wingRank.has(n.wing) ? wingRank.get(n.wing) : 0;
+      const fallbackWingIdx = wIdx !== undefined ? wIdx : (mainHubIdx !== undefined ? mainHubIdx : 0);
+      const h = hashNum(n.id + ':moc:' + seed);
+      const topList = sessionsByWing.get(n.wing) || [];
+
+      if (n.kind === 'session') {
+        const topRank = topList.indexOf(n);
+        if (ni === rank2ApexIdx) {
+          pushLink(fallbackWingIdx, ni, 64 * distMul, 0.52, 'structure', false);
+          return;
+        }
+        const isCoreHub = isCharcoalStyle ? (topRank >= 0 && topRank <= 1) : (wRank === 1 && topRank === 0);
+        const anchor = (useSuperCore && superWings.has(n.wing) && !isCoreHub) ? mainHubIdx : fallbackWingIdx;
+        pushLink(anchor, ni, (isCoreHub ? 14 : (24 + h * 30)) * distMul, isCoreHub ? 0.76 : 0.36, 'structure', false);
+      } else if (n.kind === 'entity') {
+        pushLink(fallbackWingIdx, ni, (34 + h * 34) * distMul, 0.28, 'structure', false);
+      } else {
+        const topSes = topList[0];
+        const topSesIdx = topSes ? obsidianSim.indexById.get(topSes.id) : undefined;
+        if (!isCharcoalStyle && wRank === 0) {
+          // Single centered Cobalt MOC hub inside Rank-0 golden dandelion sphere
+          pushLink(fallbackWingIdx, ni, (18 + h * 58) * distMul, 0.30, 'structure', false);
+        } else if (!isCharcoalStyle && wRank === 2 && rank2ApexIdx !== undefined) {
+          // Royal-blue dandelion + secondary cat's-cradle cone pulled toward outer-right apex hub
+          pushLink(fallbackWingIdx, ni, (18 + h * 56) * distMul, 0.28, 'structure', false);
+          if (h > 0.54) {
+            pushLink(rank2ApexIdx, ni, (34 + h * 28) * distMul, 0.18, 'structure', false);
+          }
+        } else {
+          const useSesHub = topSesIdx !== undefined && (isCharcoalStyle ? h > 0.58 : (wRank === 1 ? h > 0.54 : h > 0.68));
+          const hub = (useSuperCore && superWings.has(n.wing) && h < 0.55)
+            ? mainHubIdx
+            : (useSesHub ? topSesIdx : fallbackWingIdx);
+          pushLink(hub, ni, (20 + h * 56) * distMul, 0.28, 'structure', false);
+        }
+        // Subtle secondary tether to parent session for sector cohesion without daisy breakdown
+        if (n._parentSessionId && h < 0.26) {
+          const psIdx = obsidianSim.indexById.get(n._parentSessionId);
+          if (psIdx !== undefined && psIdx !== fallbackWingIdx && psIdx !== ni) {
+            pushLink(psIdx, ni, 28 * distMul, 0.08, n.kind === 'decision' ? 'decisions' : 'structure', false);
+          }
+        }
+      }
+    });
+
+    // Cross-wing KG, tunnel, and semantic similarity tension bridges (cat's-cradle triangles & cones)
+    visEdges.forEach(e => {
+      if (e.layer === 'kg' || e.layer === 'tunnels' || e.layer === 'similarity') {
+        const si = obsidianSim.indexById.get(e.source);
+        const ti = obsidianSim.indexById.get(e.target);
+        if (si === undefined || ti === undefined || si === ti) return;
+        const sa = visNodes[si], ta = visNodes[ti];
+        if (isOrphan[si] || isOrphan[ti]) return;
+        if (useSuperCore && sa.kind === 'wing' && ta.kind === 'wing') return;
+        const cross = sa.wing !== ta.wing;
+        pushLink(si, ti, (cross ? (isCharcoalStyle ? 124 : 102) : 44) * distMul, cross ? 0.14 : 0.22, e.layer, false);
+      }
+    });
+
+    // In outer-halo mode, bind ~6 pairs of peripheral dots with tiny 13px micro-springs (matching Screenshot 2 rim stubs)
+    if (orphansOn && orphanIndices.length >= 14) {
+      for (let k = 0; k < Math.min(12, orphanIndices.length - 1); k += 2) {
+        pushLink(orphanIndices[k], orphanIndices[k + 1], 13 * distMul, 0.60, 'structure', true);
+      }
+    }
+
+    const activeM = simLinks.length;
+    const srcIdx = new Int32Array(activeM);
+    const tgtIdx = new Int32Array(activeM);
+    const linkDist = new Float64Array(activeM);
+    const linkStr = new Float64Array(activeM);
+    const renderEdges = [];
+    const adjMap = new Map(visNodes.map(n => [n.id, []]));
+
+    for (let k = 0; k < activeM; k++) {
+      const l = simLinks[k];
+      srcIdx[k] = l.si;
+      tgtIdx[k] = l.ti;
+      linkDist[k] = l.rest;
+      linkStr[k] = l.str;
+      const a = visNodes[l.si], b = visNodes[l.ti];
+      const re = { source: a.id, target: b.id, a, b, layer: l.layer, isOrphanPair: l.isOrphanPair, _cx: 0, _cy: 0 };
+      renderEdges.push(re);
+      adjMap.get(a.id).push({ neighbor: b.id, edge: re });
+      adjMap.get(b.id).push({ neighbor: a.id, edge: re });
+    }
+
+    let coreCount = 0;
+    for (let i = 0; i < N; i++) {
+      visNodes[i]._simDeg = deg[i];
+      if (!isOrphan[i]) coreCount++;
+    }
+    obsidianSim.coreCount = Math.max(1, coreCount);
+
+    // Seed organic non-symmetric wing positions based on style, dynamic wing rank & tuneState.seed
+    const wingSeedPos = new Map();
+    const seedRot = seed * 1.6180339;
+    const midnightFixedAngles = [-Math.PI * 0.52, Math.PI * 0.82, Math.PI * 0.14, Math.PI * 0.56, -Math.PI * 0.80, -Math.PI * 0.18];
+    sortedWings.forEach((w, rank) => {
+      if (isCharcoalStyle) {
+        let sx, sy;
+        if (superWings.has(w.wing)) { sx = -68 + (rank % 3) * 16; sy = 26 + (rank % 2) * 14; }
+        else if (w.wing === bottomSatWing) { sx = -18; sy = 215; }
+        else { sx = 128 + (rank % 2) * 32; sy = -102 + (rank % 3) * 28; }
+        wingSeedPos.set(w.wing, {
+          x: sx * Math.cos(seedRot) - sy * Math.sin(seedRot),
+          y: sx * Math.sin(seedRot) + sy * Math.cos(seedRot),
+        });
+      } else {
+        const baseAng = rank < midnightFixedAngles.length
+          ? midnightFixedAngles[rank]
+          : ((rank / Math.max(1, sortedWings.length)) * Math.PI * 2 - 0.52);
+        const ang = baseAng + seedRot;
+        const rr = rank === 0 ? 48 : (rank <= 2 ? 102 : 118);
+        wingSeedPos.set(w.wing, { x: Math.cos(ang) * rr, y: Math.sin(ang) * rr });
+      }
+    });
+
+    const repelBase = (obsStyle === 'midnight' ? 25 : 23) * repelMul;
+    const centerCoreBase = obsStyle === 'midnight' ? 0.182 : 0.11;
+    const orphanScale = Math.pow(Math.max(0.20, Math.min(1.15, obsidianSim.coreCount / 420)), 0.45);
+
+    for (let i = 0; i < N; i++) {
+      const n = visNodes[i];
+      const orph = isOrphan[i] === 1;
+      const h1 = hashNum(n.id + ':ox:' + seed);
+      const h2 = hashNum(n.id + ':oy:' + seed);
+      const h3 = hashNum(n.id + ':oc:' + seed);
+
+      if (orph) {
+        chg[i] = -repelBase * (0.45 + h3 * 1.15);
+        cfArr[i] = (0.072 + (h2 - 0.5) * 0.022) * orphanScale;
+      } else {
+        chg[i] = -repelBase * (0.58 + 0.24 * Math.sqrt(deg[i]));
+        cfArr[i] = centerCoreBase;
+      }
+
+      if (preserveCoords && n._obsReady && Number.isFinite(n.x) && Number.isFinite(n.y)) {
+        px[i] = n.x;
+        py[i] = n.y;
+      } else if (preserveCoords && n._parentSessionId && BY_ID.has(n._parentSessionId) && BY_ID.get(n._parentSessionId)._obsReady) {
+        const pn = BY_ID.get(n._parentSessionId);
+        const hA = hashNum(n.id + ':sp:' + seed) * Math.PI * 2;
+        px[i] = pn.x + Math.cos(hA) * 14;
+        py[i] = pn.y + Math.sin(hA) * 14;
+      } else if (orph) {
+        const a = h1 * Math.PI * 2;
+        const r = 320 + h2 * 70;
+        px[i] = Math.cos(a) * r;
+        py[i] = Math.sin(a) * r;
+      } else {
+        const ws = wingSeedPos.get(n.wing) || { x: 0, y: 0 };
+        const a = h1 * Math.PI * 2;
+        const r = n.kind === 'wing' ? 4 : (14 + h2 * 44);
+        px[i] = ws.x + Math.cos(a) * r;
+        py[i] = ws.y + Math.sin(a) * r;
+      }
+      if (moveMode) {
+        const off = getNodeOffset(n.id);
+        if (Math.abs(off.dx) > 0.01 || Math.abs(off.dy) > 0.01) {
+          fx[i] = px[i];
+          fy[i] = py[i];
+        }
+      }
+    }
+
+    obsidianSim.px = px;
+    obsidianSim.py = py;
+    obsidianSim.vx = vx;
+    obsidianSim.vy = vy;
+    obsidianSim.fx = fx;
+    obsidianSim.fy = fy;
+    obsidianSim.chg = chg;
+    obsidianSim.cfArr = cfArr;
+    obsidianSim.deg = deg;
+    obsidianSim.isOrphan = isOrphan;
+    obsidianSim.srcIdx = srcIdx;
+    obsidianSim.tgtIdx = tgtIdx;
+    obsidianSim.linkDist = linkDist;
+    obsidianSim.linkStr = linkStr;
+    obsidianSim.renderEdges = renderEdges;
+    obsidianSim.adjMap = adjMap;
+    obsidianSim.alpha = preserveCoords ? Math.max(obsidianSim.alpha, 0.52) : 1.0;
+
+    if (prewarmTicks > 0 && N > 0) {
+      stepObsidianSim(prewarmTicks);
+    } else {
+      syncObsidianNodeCoords();
+    }
+  }
+
+  function syncObsidianNodeCoords() {
+    const { nodes, px, py } = obsidianSim;
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      n.x = px[i];
+      n.y = py[i];
+      n.z = 0;
+      n.tx = px[i];
+      n.ty = py[i];
+      n.tz = 0;
+      n._obsReady = true;
+    }
+  }
+
+  function stepObsidianSim(ticks) {
+    const N = obsidianSim.nodes.length;
+    if (N === 0) return;
+    const { px, py, vx, vy, fx, fy, chg, cfArr, deg, srcIdx, tgtIdx, linkDist, linkStr } = obsidianSim;
+    const M = srcIdx.length;
+    const centerMul = tuneState.obsCenter || 1.0;
+    const velDecay = 1 - obsidianSim.velocityDecay;
+    const alphaDecay = obsidianSim.alphaDecay;
+    const alphaTarget = obsidianSim.alphaTarget;
+    let alpha = obsidianSim.alpha;
+
+    for (let step = 0; step < ticks; step++) {
+      alpha += (alphaTarget - alpha) * alphaDecay;
+
+      // 1. ForceX(0) + ForceY(0) radial center gravity
+      for (let i = 0; i < N; i++) {
+        const cf = cfArr[i] * centerMul;
+        vx[i] -= px[i] * cf * alpha;
+        vy[i] -= py[i] * cf * alpha;
+      }
+
+      // 2. ForceManyBody (Coulomb all-pairs N-body repulsion over Float64Arrays)
+      for (let i = 0; i < N; i++) {
+        const xi = px[i], yi = py[i], ci = chg[i];
+        for (let j = i + 1; j < N; j++) {
+          let dx = px[j] - xi;
+          let dy = py[j] - yi;
+          if (dx === 0 && dy === 0) {
+            dx = ((i & 1) ? 0.12 : -0.12);
+            dy = ((j & 1) ? 0.12 : -0.12);
+          }
+          const d2 = Math.max(36, dx * dx + dy * dy);
+          const w = alpha / d2;
+          vx[j] -= dx * ci * w;
+          vy[j] -= dy * ci * w;
+          vx[i] += dx * chg[j] * w;
+          vy[i] += dy * chg[j] * w;
+        }
+      }
+
+      // 3. ForceLink (Hooke springs with exact d3-force degree-weighted bias)
+      for (let k = 0; k < M; k++) {
+        const si = srcIdx[k], ti = tgtIdx[k];
+        let dx = px[ti] + vx[ti] - px[si] - vx[si];
+        let dy = py[ti] + vy[ti] - py[si] - vy[si];
+        let l = Math.hypot(dx, dy);
+        if (l < 1e-4) { dx = 0.1; dy = 0.1; l = 0.14142; }
+        const diff = ((l - linkDist[k]) / l) * alpha * linkStr[k];
+        dx *= diff;
+        dy *= diff;
+        const bias = deg[si] / (deg[si] + deg[ti]);
+        vx[ti] -= dx * bias;
+        vy[ti] -= dy * bias;
+        vx[si] += dx * (1 - bias);
+        vy[si] += dy * (1 - bias);
+      }
+
+      // 4. Velocity-Verlet integration + pinned fx/fy lock
+      for (let i = 0; i < N; i++) {
+        if (Number.isFinite(fx[i]) && Number.isFinite(fy[i])) {
+          px[i] = fx[i];
+          py[i] = fy[i];
+          vx[i] = 0;
+          vy[i] = 0;
+        } else {
+          vx[i] *= velDecay;
+          vy[i] *= velDecay;
+          px[i] += vx[i];
+          py[i] += vy[i];
+        }
+      }
+    }
+    obsidianSim.alpha = alpha;
+    syncObsidianNodeCoords();
+  }
+
+  function startObsidianTimelapse() {
+    if (layout !== 'dandelion') {
+      applySkin('obsidian');
+      applyLayout('dandelion');
+    }
+    motionPaused = false;
+    btnMotion.textContent = 'Pause';
+    btnMotion.classList.remove('active');
+
+    // Temporarily clear timelapse filter to collect full chronological visible order
+    obsidianSim.timelapseActive = false;
+    obsidianSim.visibleAtTime = null;
+    const allVis = NODES.filter(isNodeVisible);
+    const kindPri = k => (k === 'wing' ? 0 : (k === 'session' ? 1 : (k === 'entity' ? 2 : (k === 'decision' ? 3 : 4))));
+    allVis.sort((a, b) => {
+      const da = a.date || '9999-99-99';
+      const db = b.date || '9999-99-99';
+      if (da !== db) return da.localeCompare(db);
+      return kindPri(a.kind) - kindPri(b.kind);
+    });
+    allVis.forEach(n => { n._obsReady = false; });
+    obsidianSim.timelapseOrder = allVis.map(n => n.id);
+    obsidianSim.timelapseProgress = Math.min(1, Math.max(0.03, (RAW.wings ? RAW.wings.length : 6) / Math.max(1, allVis.length)));
+    obsidianSim.timelapseActive = true;
+    const cut = Math.max(1, Math.ceil(obsidianSim.timelapseProgress * obsidianSim.timelapseOrder.length));
+    obsidianSim.visibleAtTime = new Set(obsidianSim.timelapseOrder.slice(0, cut));
+    rebuildObsidianSim(false, 12);
+    obsidianSim.alpha = 0.92;
+    obsidianSim.alphaTarget = 0.25;
+    if (btnObsTimelapse) btnObsTimelapse.textContent = '⏸ Running Timelapse…';
+    if (btnObsTimelapseHud) btnObsTimelapseHud.classList.add('active');
+    fitVisibleCamera();
+  }
+
+  function stopObsidianTimelapse() {
+    obsidianSim.timelapseActive = false;
+    obsidianSim.timelapseProgress = 1.0;
+    obsidianSim.visibleAtTime = null;
+    obsidianSim.alphaTarget = 0;
+    if (btnObsTimelapse) btnObsTimelapse.textContent = '🪄 Timelapse Growth';
+    if (btnObsTimelapseHud) btnObsTimelapseHud.classList.remove('active');
   }
 
   // ---------------------------------------------------------------------------
@@ -2392,6 +3106,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function updateNodePositions() {
+    if (layout === 'dandelion' && obsidianSim.active) {
+      NODES.forEach(n => {
+        const p = projectPoint(n.x, n.y, 0);
+        n.px = p.px; n.py = p.py; n.pz = 0; n.scale = p.scale;
+      });
+      return;
+    }
     const is3d = is3DMode();
     const isOrbital = layout === 'orbital';
     NODES.forEach((n, idx) => {
@@ -2736,8 +3457,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       });
       ctx.restore();
     } else if (skin === 'obsidian') {
-      // Matte dark Obsidian "Second Brain" canvas — zero neon bloom, crisp reading contrast
-      ctx.fillStyle = '#181920';
+      // Authentic Obsidian Second-Brain matte canvas (Charcoal #1e1e1e / Midnight #0d0f17 / Project #16171d)
+      ctx.fillStyle = obsidianBgColor();
       ctx.fillRect(0, 0, W, H);
     }
 
@@ -2866,7 +3587,148 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     ctx.restore();
   }
 
+  const MIDNIGHT_RANK_PALETTE = ['#eab308', '#22c55e', '#2563eb', '#f1f5f9', '#7c8db5', '#8b9bb4'];
+  const CHARCOAL_ORPHAN_PALETTE = ['#fde047', '#4ade80', '#ea6962', '#e5e7eb', '#a78bfa'];
+
+  function obsidianNodeColor(n) {
+    const style = tuneState.obsStyle || 'midnight';
+    const deg = n._simDeg !== undefined ? n._simDeg : (ADJ.get(n.id) || []).length;
+    if (style === 'project') {
+      return n.hue || '#7aa2f7';
+    }
+    const rankMap = obsidianSim && obsidianSim.wingRank;
+    const totalRankedWings = rankMap ? rankMap.size : 0;
+    const wm = WING_META.get(n.wing);
+    const wRank = (rankMap && rankMap.has(n.wing))
+      ? rankMap.get(n.wing)
+      : (wm && typeof wm.idx === 'number' ? wm.idx : (n.idx || 0));
+
+    if (style === 'midnight') {
+      if (obsidianSim && obsidianSim.apexNodeIds && obsidianSim.apexNodeIds.has(n.id)) {
+        return '#1d4ed8';
+      }
+      if (n.kind === 'wing' || (n.kind === 'session' && deg >= 10)) {
+        return '#4c6ef5';
+      }
+      if (wRank === 1 && n.kind === 'entity') {
+        return '#fb7185';
+      }
+      return MIDNIGHT_RANK_PALETTE[wRank % MIDNIGHT_RANK_PALETTE.length];
+    }
+    // Classic Obsidian Charcoal + Outer Halo (Screenshot 2 role palette)
+    if (deg === 0 || isObsidianOrphanNode(n)) {
+      const h = Math.floor(hashNum(n.id + ':och') * 10);
+      if (h <= 2) return '#fde047';
+      if (h <= 5) return '#4ade80';
+      if (h <= 7) return '#ea6962';
+      if (h === 8) return '#e5e7eb';
+      return '#a78bfa';
+    }
+    const isBottomSatellite = totalRankedWings >= 4 && wRank === totalRankedWings - 1;
+    const isUpperMeshAccent = totalRankedWings >= 5 && wRank === totalRankedWings - 2;
+    if (isBottomSatellite) {
+      return (n.kind === 'outcome' || n.kind === 'handoff') ? '#4ade80' : '#a78bfa';
+    }
+    if (n.kind === 'wing') return (isUpperMeshAccent ? '#4ade80' : '#ea6962');
+    if (n.kind === 'session') return (n.idx % 3 === 0 || (n.turn_count || 0) > 150) ? '#4ade80' : '#ea6962';
+    if (n.kind === 'decision') return '#e06c75';
+    if (n.kind === 'outcome' || n.kind === 'handoff') return '#4ade80';
+    if (n.kind === 'task') return (n.idx % 2 === 0 ? '#fde047' : '#ea6962');
+    if (n.kind === 'entity') return isUpperMeshAccent ? '#a78bfa' : (n.idx % 4 === 0 ? '#7aa2f7' : '#56d364');
+    if (n.kind === 'tag') return (n.idx % 3 === 0 ? '#ea6962' : (n.idx % 3 === 1 ? '#4ade80' : '#fde047'));
+    return '#ea6962';
+  }
+
+  function obsidianNodeRadius(n) {
+    const deg = n._simDeg !== undefined ? n._simDeg : (ADJ.get(n.id) || []).length;
+    const s = Math.min(1.45, Math.max(0.52, zoom * 0.85 + 0.18));
+    const wingBoost = n.kind === 'wing' ? 1.45 : ((n.kind === 'session' && deg >= 9) ? 0.65 : 0);
+    const base = deg === 0 ? 1.8 : (deg >= 80 ? 6.8 : (1.35 + Math.min(4.6, Math.sqrt(deg) * 0.62) + wingBoost));
+    return Math.max(1.5, base * tuneState.size * s);
+  }
+
+  function drawObsidianEdgesFast(visEdges, activeSet) {
+    const style = tuneState.obsStyle || 'midnight';
+    const focusNode = hovered || selected;
+    const edgeMul = Math.min(1.85, Math.max(0.25, tuneState.edges || 1.0));
+    const dimBuckets = new Map();
+    const litEdges = [];
+    const drawList = (layout === 'dandelion' && obsidianSim.active && obsidianSim.renderEdges.length > 0)
+      ? obsidianSim.renderEdges
+      : visEdges;
+
+    for (let i = 0; i < drawList.length; i++) {
+      const e = drawList[i];
+      const a = e.a || BY_ID.get(e.source);
+      const b = e.b || BY_ID.get(e.target);
+      if (!a || !b) continue;
+      e._cx = (a.px + b.px) * 0.5;
+      e._cy = (a.py + b.py) * 0.5;
+
+      const isEndpointFocus = Boolean(focusNode && (a.id === focusNode.id || b.id === focusNode.id));
+      const isEdgeHov = hoveredEdge === e;
+      const isLit = !activeSet || (activeSet.has(a.id) && activeSet.has(b.id) && (!focusNode || isEndpointFocus || hopMode > 0));
+      const isFocusedHighlight = isEdgeHov || isEndpointFocus || Boolean(activeSet && isLit && focusNode);
+
+      if (isFocusedHighlight) {
+        litEdges.push({ e, a, b, isEndpointFocus });
+        continue;
+      }
+
+      let key;
+      if (activeSet) {
+        key = style === 'midnight' ? 'rgba(82, 102, 200, 0.05)' : 'rgba(182, 188, 200, 0.04)';
+      } else if (style === 'midnight') {
+        const rankMap = obsidianSim.wingRank;
+        const isBlueWing = Boolean(rankMap && (rankMap.get(a.wing) === 2 || rankMap.get(b.wing) === 2));
+        const op = Math.min(0.42, (isBlueWing ? 0.26 : 0.175) * edgeMul);
+        key = isBlueWing ? `rgba(37, 99, 235, ${op.toFixed(3)})` : `rgba(84, 106, 214, ${op.toFixed(3)})`;
+      } else if (style === 'project') {
+        const op = Math.min(0.45, 0.17 * edgeMul);
+        key = `rgba(148, 163, 184, ${op.toFixed(3)})`;
+      } else {
+        const op = Math.min(0.42, 0.145 * edgeMul);
+        key = `rgba(182, 188, 200, ${op.toFixed(3)})`;
+      }
+
+      let arr = dimBuckets.get(key);
+      if (!arr) { arr = []; dimBuckets.set(key, arr); }
+      arr.push(a.px, a.py, b.px, b.py);
+    }
+
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.lineWidth = 0.62;
+    dimBuckets.forEach((pts, strokeCol) => {
+      ctx.strokeStyle = strokeCol;
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i += 4) {
+        ctx.moveTo(pts[i], pts[i + 1]);
+        ctx.lineTo(pts[i + 2], pts[i + 3]);
+      }
+      ctx.stroke();
+    });
+
+    if (litEdges.length > 0) {
+      ctx.lineWidth = 1.15;
+      ctx.globalAlpha = 0.86;
+      ctx.strokeStyle = style === 'charcoal' ? '#8b7cf6' : '#7aa2f7';
+      ctx.beginPath();
+      for (let i = 0; i < litEdges.length; i++) {
+        const { a, b } = litEdges[i];
+        ctx.moveTo(a.px, a.py);
+        ctx.lineTo(b.px, b.py);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawEdges(visEdges, activeSet) {
+    if (isObsidianMode()) {
+      drawObsidianEdgesFast(visEdges, activeSet);
+      return;
+    }
     const denseEdges = visEdges.length > 220;
     let kgPillsDrawn = 0;
     const maxUnfocusedKgPills = labelMode === 'all' ? 48 : (labelMode === 'minimal' ? 0 : (zoom > 1.2 ? 24 : 10));
@@ -3061,6 +3923,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function nodeRadius(n) {
+    if (isObsidianMode()) {
+      return obsidianNodeRadius(n);
+    }
     const base = n.kind === 'wing' ? 12.5
       : (n.kind === 'entity' ? 9.5
       : (n.kind === 'handoff' ? 9.0
@@ -3069,7 +3934,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function drawNodes(visNodes, activeSet) {
-    const sorted = [...visNodes].sort((a, b) => b.pz - a.pz);
+    const isObs = isObsidianMode();
+    const sorted = isObs ? visNodes : [...visNodes].sort((a, b) => b.pz - a.pz);
     const pendingLabels = [];
     const wingCardBoxes = [];
     sorted.forEach(n => {
@@ -3080,11 +3946,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       const act = Math.max(activated.get(n.id) || 0, isMatch ? 0.65 : 0);
       const depthAlpha = (is3DMode() && (skin === 'nebula' || skin === 'brain'))
         ? Math.max(0.42, Math.min(1, n.scale * 0.96)) : 1;
-      let alpha = (isNeighbor || isMatch ? 1 : 0.14) * depthAlpha;
-      if (n.status === 'needs_export' && !isHov && !isSel) alpha *= 0.72;
+      let alpha = (isNeighbor || isMatch ? 1 : (isObs ? 0.11 : 0.14)) * depthAlpha;
+      if (!isObs && n.status === 'needs_export' && !isHov && !isSel) alpha *= 0.72;
 
-      const col = nodeColor(n);
-      const r = nodeRadius(n) * (isHov || isSel ? 1.2 : 1.0);
+      const col = isObs ? obsidianNodeColor(n) : nodeColor(n);
+      const r = nodeRadius(n) * (isHov || isSel ? 1.25 : 1.0);
 
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -3093,9 +3959,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (isSel || isMatch) {
         ctx.save();
         ctx.strokeStyle = isSel ? '#ffffff' : col;
-        ctx.lineWidth = isSel ? 2.2 : 1.6;
+        ctx.lineWidth = isSel ? (isObs ? 1.8 : 2.2) : 1.5;
         if (isMatch && !isSel) ctx.setLineDash([3, 3]);
-        ctx.beginPath(); ctx.arc(n.px, n.py, r + 6, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(n.px, n.py, r + (isObs ? 4 : 6), 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
       }
 
@@ -3331,19 +4197,15 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           ctx.lineWidth = 1.15;
           ctx.beginPath(); ctx.arc(n.px, n.py, r * 0.96, 0, Math.PI * 2); ctx.stroke();
         }
-      } else if (skin === 'obsidian') {
-        // Flat, matte, zero-bloom Obsidian Second-Brain solid circles (scaled cleanly by node role)
-        const flatR = n.kind === 'wing' ? r * 1.18 : (n.kind === 'entity' ? r * 0.46 : (n.kind === 'decision' ? r * 0.56 : r * 0.68));
-        const flatCol = n.kind === 'decision'
-          ? (n.hue || '#facc15')
-          : (n.kind === 'entity' ? (n.hue || '#a5b4fc') : (n.kind === 'handoff' ? '#4ade80' : (n.hue || '#60a5fa')));
-        ctx.fillStyle = flatCol;
+      } else if (skin === 'obsidian' || isObs) {
+        // Pure flat matte Obsidian circle (zero neon bloom, zero border clutter at rest)
+        ctx.fillStyle = col;
         ctx.beginPath();
-        ctx.arc(n.px, n.py, Math.max(2.1, flatR), 0, Math.PI * 2);
+        ctx.arc(n.px, n.py, r, 0, Math.PI * 2);
         ctx.fill();
-        if (n.kind === 'wing' || isHov || isSel) {
-          ctx.strokeStyle = isHov || isSel ? '#ffffff' : 'rgba(255,255,255,0.28)';
-          ctx.lineWidth = isHov || isSel ? 1.6 : 1.0;
+        if (isHov || isSel) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.4;
           ctx.stroke();
         }
       } else if (skin === 'astrolabe') {
@@ -3408,8 +4270,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
       }
 
-      // Partial / Needs-Export tiny indicator ring
-      if (n.kind === 'session' && (n.is_partial || n.status === 'needs_export')) {
+      // Partial / Needs-Export tiny indicator ring (suppressed in clean Obsidian overview)
+      if (!isObs && n.kind === 'session' && (n.is_partial || n.status === 'needs_export')) {
         ctx.strokeStyle = n.status === 'needs_export' ? '#fb7185' : '#f59e0b';
         ctx.lineWidth = 1.2;
         ctx.setLineDash([2, 2]);
@@ -3417,8 +4279,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         ctx.setLineDash([]);
       }
 
-      // Unresolved Open Items subtle amber arc & count badge
-      if (n.kind === 'session' && hasOpenItems(n)) {
+      // Unresolved Open Items subtle amber arc & count badge (suppressed in clean Obsidian overview)
+      if (!isObs && n.kind === 'session' && hasOpenItems(n)) {
         ctx.save();
         const arcR = r + ((n.is_partial || n.status === 'needs_export') ? 5.2 : 3.6);
         ctx.strokeStyle = '#f59e0b';
@@ -3445,13 +4307,19 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         ctx.restore();
       }
 
-      // Queue labels for priority collision-free pass (avoids dense cluster overlap & duplicate wing-entity labels)
+      // Queue labels for priority collision-free pass
+      // Obsidian Second-Brain enforces ZERO label clutter at overview zoom; labels appear on hover/select/search or deep zoom (>1.45x)
       const isSameNameWingEntity = n.kind === 'entity' && n.label === n.wing && layout !== 'kg';
-      const showLbl = labelMode === 'all'
-        || isHov || isSel || isMatch || act > 0.35
-        || n.kind === 'wing'
-        || (!isSameNameWingEntity && (n.kind === 'entity' || n.kind === 'handoff') && (layout === 'kg' || (labelMode === 'auto' && zoom >= 0.72)))
-        || (labelMode === 'auto' && ((activeSet && activeSet.has(n.id) && !isSameNameWingEntity) || (n.kind === 'session' && zoom >= 1.15)));
+      const showLbl = isObs
+        ? (labelMode === 'all'
+          || isHov || isSel || isMatch || act > 0.35
+          || ((hovered || selected) && activeSet && activeSet.has(n.id))
+          || (labelMode === 'auto' && zoom >= 1.45 && (n.kind === 'wing' || n.kind === 'session' || n.kind === 'entity')))
+        : (labelMode === 'all'
+          || isHov || isSel || isMatch || act > 0.35
+          || n.kind === 'wing'
+          || (!isSameNameWingEntity && (n.kind === 'entity' || n.kind === 'handoff') && (layout === 'kg' || (labelMode === 'auto' && zoom >= 0.72)))
+          || (labelMode === 'auto' && ((activeSet && activeSet.has(n.id) && !isSameNameWingEntity) || (n.kind === 'session' && zoom >= 1.15))));
 
       if (showLbl) {
         const prio = isHov ? 100 : (isSel ? 95 : (isMatch ? 85 : (n.kind === 'wing' ? 75 : (n.kind === 'entity' || n.kind === 'handoff' ? 65 : (n.kind === 'session' ? 45 : 25)))));
@@ -3655,13 +4523,15 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   function openInspector(n) {
     selected = n;
     inspectorEl.classList.remove('closed');
+    syncObsCornerBar();
     if (inspCopyBriefBtn) {
       inspCopyBriefBtn.disabled = false;
       inspCopyBriefBtn.textContent = '📋 Copy Brief';
     }
 
     // Badges
-    const badges = [`<span class="badge badge-accent">${escHtml(n.kind.toUpperCase())}</span>`];
+    const kindLabel = n.kind === 'task' ? 'OPEN TASK' : (n.kind === 'tag' ? 'CONCEPT TAG' : n.kind.toUpperCase());
+    const badges = [`<span class="badge badge-accent">${escHtml(kindLabel)}</span>`];
     if (n.wing) badges.push(`<span class="badge">wing: ${escHtml(n.wing)}</span>`);
     if (n.source && n.kind !== 'wing') badges.push(`<span class="badge">${escHtml(n.source)}</span>`);
     if (n.title_source) badges.push(`<span class="badge">${escHtml(n.title_source)}</span>`);
@@ -3765,7 +4635,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           </li>`).join('')}</ul></div>`);
     }
 
-    // Connected Neighbors
+    // Connected Neighbors (plus explicit parent session shortcut for atomic leaf nodes)
+    if (n._atomicLeaf && n._parentSessionId && BY_ID.has(n._parentSessionId)) {
+      const parentS = BY_ID.get(n._parentSessionId);
+      blocks.push(`<div><h3 class="insp-sec-h">Parent Session</h3><div class="neighbor-list">
+        <button class="neighbor-btn" data-jump-node="${escHtml(parentS.id)}" dir="auto">[session] ${escHtml(parentS.title || parentS.label)} <span style="color:var(--text-dim)">(open parent)</span></button>
+      </div></div>`);
+    }
     const adj = ADJ.get(n.id) || [];
     if (adj.length) {
       const seenNb = new Set();
@@ -4056,8 +4932,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const groupOrder = [
       ['session', 'Sessions'],
       ['decision', 'Decisions'],
+      ['outcome', 'Outcomes'],
+      ['task', 'Open Tasks'],
       ['handoff', 'Handoffs'],
       ['entity', 'Entities'],
+      ['tag', 'Vault Tags'],
       ['wing', 'Projects'],
     ];
     const buckets = new Map(groupOrder.map(([k]) => [k, []]));
@@ -4355,11 +5234,24 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   // ---------------------------------------------------------------------------
   // SKIN, LAYOUT, DOCK, OPEN ITEMS & PERSISTENCE
   // ---------------------------------------------------------------------------
+  function syncObsCornerBar() {
+    if (!obsCornerBar) return;
+    const show = (skin === 'obsidian' || layout === 'dandelion') && !tuneOpen && (!selected || inspectorEl.classList.contains('closed'));
+    obsCornerBar.classList.toggle('visible', show);
+    if (btnObsStyleQuick) {
+      btnObsStyleQuick.textContent = tuneState.obsStyle === 'midnight'
+        ? '🌌 Midnight'
+        : (tuneState.obsStyle === 'project' ? '🎨 Wings' : '🌗 Charcoal');
+    }
+  }
+
   function applySkin(nextSkin, opts) {
     if (!VALID_SKINS_SET.has(nextSkin)) return;
     skin = nextSkin;
     document.body.setAttribute('data-skin', skin);
+    document.body.setAttribute('data-obs-style', tuneState.obsStyle || 'charcoal');
     document.querySelectorAll('#skin-pills .pill').forEach(b => b.classList.toggle('active', b.dataset.skin === skin));
+    syncObsCornerBar();
     if (!isBooting && !(opts && opts.skipSave)) scheduleSaveState();
   }
 
@@ -4440,7 +5332,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   function applyLayout(nextLayout, opts) {
     if (!VALID_LAYOUTS_SET.has(nextLayout)) return;
+    const prevLayout = layout;
     layout = nextLayout;
+    if (layout !== 'dandelion' && obsidianSim.timelapseActive) stopObsidianTimelapse();
+    if (layout === 'dandelion' && prevLayout !== 'dandelion') obsidianSimForceFresh = true;
     document.querySelectorAll('#layout-pills .pill').forEach(b => b.classList.toggle('active', b.dataset.layout === layout));
     computeLayoutTargets(false);
     if (!(opts && opts.skipFit)) {
@@ -4449,6 +5344,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     syncStageCursorClass();
     syncModeHint();
+    syncObsCornerBar();
     if (!isBooting && !(opts && opts.skipSave)) scheduleSaveState();
   }
 
@@ -4469,7 +5365,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     } else if (layout === 'dendrites') {
       statHint.textContent = 'Dendrite Web: drag to pan · Double-click Neuron Soma to solo · ⚙ Tune to rearrange · Click node to inspect';
     } else if (layout === 'dandelion') {
-      statHint.textContent = 'Second Brain Sphere: drag to pan · ⚙ Tune → Compact Cores to pack outer halo inside · Double-click Hub to dive';
+      statHint.textContent = 'Second Brain Force Graph: drag ANY dot to pull web · Hover to spotlight · Click Midnight/Charcoal top-right to switch styles';
     } else {
       statHint.textContent = 'Drag to pan · Double-click Wing/Session to dive · Scroll to zoom · Click to inspect';
     }
@@ -4555,6 +5451,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       selected = null;
       inspectorEl.classList.add('closed');
       if (inspCopyBriefBtn) inspCopyBriefBtn.disabled = true;
+      syncObsCornerBar();
       scheduleSaveState();
       return true;
     }
@@ -4632,7 +5529,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       layers: Array.from(filterState.layers),
       kinds: Array.from(filterState.kinds),
       userOffsets: serializeOffsets(),
-      tune: { ...tuneState },
+      tune: { ...tuneState, obsEngineV2: 2 },
     };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -4730,6 +5627,14 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (typeof st.order === 'string' && VALID_TUNE_ORDERS.has(st.order)) tuneState.order = st.order;
         if (typeof st.geometry === 'string' && VALID_TUNE_GEOMS.has(st.geometry)) tuneState.geometry = st.geometry;
         if (Number.isFinite(Number(st.seed)) && Number(st.seed) >= 0) tuneState.seed = Math.floor(Number(st.seed)) % 999;
+        if (st.obsEngineV2 === 2) {
+          if (typeof st.obsStyle === 'string' && VALID_OBS_STYLES.has(st.obsStyle)) tuneState.obsStyle = st.obsStyle;
+          if (typeof st.obsOrphans === 'boolean') tuneState.obsOrphans = st.obsOrphans;
+        }
+        if (Number.isFinite(Number(st.obsCenter))) tuneState.obsCenter = Math.max(0.25, Math.min(2.2, Number(st.obsCenter)));
+        if (Number.isFinite(Number(st.obsRepel))) tuneState.obsRepel = Math.max(0.35, Math.min(2.2, Number(st.obsRepel)));
+        if (Number.isFinite(Number(st.obsDist))) tuneState.obsDist = Math.max(0.5, Math.min(1.9, Number(st.obsDist)));
+        if (typeof st.obsAtomic === 'boolean') tuneState.obsAtomic = st.obsAtomic;
       }
     }
     syncTuneUI();
@@ -4871,6 +5776,24 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           syncTimelineFromSlider();
         }
       }
+      if (layout === 'dandelion' && obsidianSim.active) {
+        if (obsidianSim.timelapseActive) {
+          const prevCut = obsidianSim.visibleAtTime ? obsidianSim.visibleAtTime.size : 0;
+          obsidianSim.timelapseProgress = Math.min(1.0, obsidianSim.timelapseProgress + (0.016 * Math.max(0.25, spd)) / 5.6);
+          const nextCut = Math.max(1, Math.ceil(obsidianSim.timelapseProgress * obsidianSim.timelapseOrder.length));
+          if (nextCut !== prevCut) {
+            obsidianSim.visibleAtTime = new Set(obsidianSim.timelapseOrder.slice(0, nextCut));
+            rebuildObsidianSim(true, 2);
+            obsidianSim.alpha = Math.max(obsidianSim.alpha, 0.45);
+          }
+          if (obsidianSim.timelapseProgress >= 1.0) {
+            stopObsidianTimelapse();
+          }
+        }
+        if (obsidianSim.alpha > 0.002 || obsidianSim.alphaTarget > 0 || obsidianSim.dragIdx >= 0) {
+          stepObsidianSim(1);
+        }
+      }
     }
 
     rotY += (targetRotY - rotY) * 0.12;
@@ -4901,7 +5824,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     ctx.restore();
 
     statNodes.textContent = visNodes.length;
-    statEdges.textContent = visEdges.length;
+    statEdges.textContent = (layout === 'dandelion' && obsidianSim.active && obsidianSim.renderEdges.length > 0)
+      ? obsidianSim.renderEdges.length
+      : visEdges.length;
     fpsFrames++;
     if (now - fpsLast >= 600) {
       statFps.textContent = `${Math.round((fpsFrames * 1000) / (now - fpsLast))} FPS`;
@@ -4925,12 +5850,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function hitTest(px, py) {
-    let best = null, bestD = 20;
+    const isObs = isObsidianMode();
+    let best = null, bestD = isObs ? 13 : 20;
     for (let i = NODES.length - 1; i >= 0; i--) {
       const n = NODES[i];
       if (!isNodeVisible(n)) continue;
       const d = Math.hypot(px - n.px, py - n.py);
-      const thr = Math.max(14, nodeRadius(n) + 8);
+      const thr = isObs ? Math.max(9, nodeRadius(n) + 5) : Math.max(14, nodeRadius(n) + 8);
       if (d < thr && d < bestD) { bestD = d; best = n; }
     }
     return best;
@@ -4987,13 +5913,27 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (el) el.addEventListener('pointerenter', clearCanvasHover);
   });
 
+  let obsDragNode = null;
   canvas.addEventListener('pointerdown', ev => {
     if (ev.button === 1) ev.preventDefault();
     dragging = true; moved = false;
     lastX = ev.clientX; lastY = ev.clientY;
     draggedGroup = null;
+    obsDragNode = null;
     const h = hitTest(ev.clientX, ev.clientY);
-    if (h && (moveMode || ev.altKey)) {
+    if (h && layout === 'dandelion' && obsidianSim.active && !spacePressed && ev.button === 0) {
+      const idx = obsidianSim.indexById.get(h.id);
+      if (idx !== undefined) {
+        obsDragNode = h;
+        obsidianSim.dragIdx = idx;
+        obsidianSim.fx[idx] = obsidianSim.px[idx];
+        obsidianSim.fy[idx] = obsidianSim.py[idx];
+        obsidianSim.alphaTarget = 0.28;
+        obsidianSim.alpha = Math.max(obsidianSim.alpha, 0.36);
+        panDragging = false;
+        canvas.classList.add('move-dragging');
+      }
+    } else if (h && (moveMode || ev.altKey)) {
       draggedGroup = resolveDragGroup(h);
       panDragging = false;
       canvas.classList.add('move-dragging');
@@ -5013,7 +5953,17 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (dragging) {
       const dx = px - lastX, dy = py - lastY;
       if (Math.hypot(dx, dy) > 2.5) moved = true;
-      if (draggedGroup) {
+      if (obsDragNode && obsidianSim.dragIdx >= 0) {
+        const idx = obsidianSim.dragIdx;
+        const wdx = dx / Math.max(0.15, zoom);
+        const wdy = dy / Math.max(0.15, zoom);
+        obsidianSim.fx[idx] += wdx;
+        obsidianSim.fy[idx] += wdy;
+        obsidianSim.px[idx] = obsidianSim.fx[idx];
+        obsidianSim.py[idx] = obsidianSim.fy[idx];
+        obsidianSim.alpha = Math.max(obsidianSim.alpha, 0.32);
+        syncObsidianNodeCoords();
+      } else if (draggedGroup) {
         const wd = screenDeltaToWorld(dx, dy, draggedGroup.anchorNode);
         draggedGroup.members.forEach(m => addNodeOffset(m.id, wd.ddx, wd.ddy, wd.ddz));
       } else if (panDragging) {
@@ -5054,6 +6004,15 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   });
 
   canvas.addEventListener('pointerup', ev => {
+    if (obsDragNode && obsidianSim.dragIdx >= 0) {
+      const idx = obsidianSim.dragIdx;
+      if (!moveMode && !ev.altKey) {
+        obsidianSim.fx[idx] = NaN;
+        obsidianSim.fy[idx] = NaN;
+      }
+      obsidianSim.dragIdx = -1;
+      obsidianSim.alphaTarget = 0;
+    }
     if (!moved) {
       const h = hitTest(ev.clientX, ev.clientY);
       if (h) {
@@ -5064,7 +6023,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     } else if (draggedGroup) {
       scheduleSaveState();
     }
-    dragging = false; panDragging = false; draggedGroup = null;
+    dragging = false; panDragging = false; draggedGroup = null; obsDragNode = null;
     canvas.classList.remove('dragging', 'move-dragging');
     try { canvas.releasePointerCapture(ev.pointerId); } catch (_) {}
   });
@@ -5180,7 +6139,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (searchWrap && !searchWrap.contains(ev.target) && (!searchDropdown || !searchDropdown.contains(ev.target))) {
       closeSearchDropdown();
     }
-    if (tuneOpen && tunePanel && !tunePanel.contains(ev.target) && (!btnTune || !btnTune.contains(ev.target))) {
+    if (tuneOpen && tunePanel && !tunePanel.contains(ev.target) && (!btnTune || !btnTune.contains(ev.target)) && (!btnObsGearHud || !btnObsGearHud.contains(ev.target))) {
       toggleTune(false);
     }
   });
@@ -5402,7 +6361,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       Math.abs(tuneState.edges - DEFAULT_TUNE.edges) > 0.01 ||
       tuneState.order !== DEFAULT_TUNE.order ||
       tuneState.geometry !== DEFAULT_TUNE.geometry ||
-      tuneState.seed !== DEFAULT_TUNE.seed
+      tuneState.seed !== DEFAULT_TUNE.seed ||
+      tuneState.obsStyle !== DEFAULT_TUNE.obsStyle ||
+      Math.abs(tuneState.obsCenter - DEFAULT_TUNE.obsCenter) > 0.01 ||
+      Math.abs(tuneState.obsRepel - DEFAULT_TUNE.obsRepel) > 0.01 ||
+      Math.abs(tuneState.obsDist - DEFAULT_TUNE.obsDist) > 0.01 ||
+      tuneState.obsOrphans !== DEFAULT_TUNE.obsOrphans ||
+      tuneState.obsAtomic !== DEFAULT_TUNE.obsAtomic
     );
   }
 
@@ -5420,6 +6385,18 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (tuneSizeVal) tuneSizeVal.textContent = `${tuneState.size.toFixed(2)}×`;
     if (tuneGlowVal) tuneGlowVal.textContent = `${tuneState.glow.toFixed(2)}×`;
     if (tuneEdgesVal) tuneEdgesVal.textContent = `${tuneState.edges.toFixed(2)}×`;
+    if (tuneObsStyleEl) tuneObsStyleEl.value = tuneState.obsStyle || 'midnight';
+    if (tuneObsBadge) tuneObsBadge.textContent = tuneState.obsStyle === 'midnight' ? 'Midnight' : (tuneState.obsStyle === 'project' ? 'Wings' : 'Charcoal');
+    if (tuneObsCenterEl) tuneObsCenterEl.value = String(tuneState.obsCenter);
+    if (tuneObsRepelEl) tuneObsRepelEl.value = String(tuneState.obsRepel);
+    if (tuneObsDistEl) tuneObsDistEl.value = String(tuneState.obsDist);
+    if (tuneObsCenterVal) tuneObsCenterVal.textContent = `${tuneState.obsCenter.toFixed(2)}×`;
+    if (tuneObsRepelVal) tuneObsRepelVal.textContent = `${tuneState.obsRepel.toFixed(2)}×`;
+    if (tuneObsDistVal) tuneObsDistVal.textContent = `${tuneState.obsDist.toFixed(2)}×`;
+    if (tuneObsOrphansEl) tuneObsOrphansEl.checked = Boolean(tuneState.obsOrphans);
+    if (tuneObsAtomicEl) tuneObsAtomicEl.checked = Boolean(tuneState.obsAtomic);
+    document.body.setAttribute('data-obs-style', tuneState.obsStyle || 'midnight');
+    syncObsCornerBar();
     if (btnTune) btnTune.classList.toggle('is-tuned', isTuneNonDefault());
   }
 
@@ -5427,6 +6404,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     tuneOpen = typeof forceState === 'boolean' ? forceState : !tuneOpen;
     if (tunePanel) tunePanel.classList.toggle('collapsed', !tuneOpen);
     if (btnTune) btnTune.classList.toggle('active', tuneOpen);
+    syncObsCornerBar();
     return tuneOpen;
   }
 
@@ -5434,12 +6412,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (!patch || typeof patch !== 'object') return { ...tuneState };
     let needsLayout = false;
     let needsFit = false;
+    let reheatObsidian = false;
     if (patch.speed !== undefined && Number.isFinite(Number(patch.speed))) {
       tuneState.speed = Math.max(0, Math.min(2.5, Number(patch.speed)));
     }
     if (patch.spread !== undefined && Number.isFinite(Number(patch.spread))) {
       const next = Math.max(0.55, Math.min(1.85, Number(patch.spread)));
-      if (Math.abs(next - tuneState.spread) > 0.001) { tuneState.spread = next; needsLayout = true; }
+      if (Math.abs(next - tuneState.spread) > 0.001) { tuneState.spread = next; needsLayout = true; reheatObsidian = true; }
     }
     if (patch.size !== undefined && Number.isFinite(Number(patch.size))) {
       tuneState.size = Math.max(0.6, Math.min(1.75, Number(patch.size)));
@@ -5458,12 +6437,46 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     if (patch.seed !== undefined && Number.isFinite(Number(patch.seed))) {
       const nextSeed = Math.max(0, Math.floor(Number(patch.seed)) % 999);
-      if (nextSeed !== tuneState.seed) { tuneState.seed = nextSeed; needsLayout = true; needsFit = true; }
+      if (nextSeed !== tuneState.seed) { tuneState.seed = nextSeed; obsidianSimForceFresh = true; needsLayout = true; needsFit = true; }
+    }
+    if (patch.obsStyle !== undefined && VALID_OBS_STYLES.has(patch.obsStyle)) {
+      if (patch.obsStyle !== tuneState.obsStyle) {
+        tuneState.obsStyle = patch.obsStyle;
+        if (patch.obsOrphans === undefined) {
+          tuneState.obsOrphans = patch.obsStyle === 'charcoal' || patch.obsStyle === 'project';
+        }
+        obsidianSimForceFresh = true;
+        needsLayout = true;
+        needsFit = true;
+      }
+    }
+    if (patch.obsCenter !== undefined && Number.isFinite(Number(patch.obsCenter))) {
+      const nextC = Math.max(0.25, Math.min(2.2, Number(patch.obsCenter)));
+      if (Math.abs(nextC - tuneState.obsCenter) > 0.001) { tuneState.obsCenter = nextC; reheatObsidian = true; }
+    }
+    if (patch.obsRepel !== undefined && Number.isFinite(Number(patch.obsRepel))) {
+      const nextR = Math.max(0.35, Math.min(2.2, Number(patch.obsRepel)));
+      if (Math.abs(nextR - tuneState.obsRepel) > 0.001) { tuneState.obsRepel = nextR; reheatObsidian = true; }
+    }
+    if (patch.obsDist !== undefined && Number.isFinite(Number(patch.obsDist))) {
+      const nextD = Math.max(0.5, Math.min(1.9, Number(patch.obsDist)));
+      if (Math.abs(nextD - tuneState.obsDist) > 0.001) { tuneState.obsDist = nextD; reheatObsidian = true; }
+    }
+    if (patch.obsOrphans !== undefined) {
+      const nextO = Boolean(patch.obsOrphans);
+      if (nextO !== tuneState.obsOrphans) { tuneState.obsOrphans = nextO; needsLayout = true; needsFit = true; }
+    }
+    if (patch.obsAtomic !== undefined) {
+      const nextA = Boolean(patch.obsAtomic);
+      if (nextA !== tuneState.obsAtomic) { tuneState.obsAtomic = nextA; needsLayout = true; needsFit = true; }
     }
     syncTuneUI();
     if (needsLayout) {
       computeLayoutTargets(false);
       if (needsFit && !(opts && opts.skipFit)) fitVisibleCamera();
+    } else if (reheatObsidian && layout === 'dandelion' && obsidianSim.active) {
+      rebuildObsidianSim(true, 18);
+      obsidianSim.alpha = Math.max(obsidianSim.alpha, 0.48);
     }
     if (!(opts && opts.skipSave)) scheduleSaveState();
     return { ...tuneState };
@@ -5473,6 +6486,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     // Clear manual drag pins on the active layout so the fresh arrangement flows unobstructed
     userOffsets.delete(layout);
     tuneState.seed = (tuneState.seed + 1) % 999 || 1;
+    obsidianSimForceFresh = true;
     syncTuneUI();
     computeLayoutTargets(false);
     fitVisibleCamera();
@@ -5483,6 +6497,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   function resetTune() {
     Object.assign(tuneState, DEFAULT_TUNE);
+    obsidianSimForceFresh = true;
     syncTuneUI();
     computeLayoutTargets(false);
     fitVisibleCamera();
@@ -5501,6 +6516,39 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   if (tuneSizeEl) tuneSizeEl.addEventListener('input', () => setTune({ size: parseFloat(tuneSizeEl.value) }));
   if (tuneGlowEl) tuneGlowEl.addEventListener('input', () => setTune({ glow: parseFloat(tuneGlowEl.value) }));
   if (tuneEdgesEl) tuneEdgesEl.addEventListener('input', () => setTune({ edges: parseFloat(tuneEdgesEl.value) }));
+  if (tuneObsStyleEl) {
+    tuneObsStyleEl.addEventListener('change', () => {
+      if (skin !== 'obsidian') applySkin('obsidian', { skipSave: true });
+      if (layout !== 'dandelion') applyLayout('dandelion', { skipSave: true, skipFit: true });
+      setTune({ obsStyle: tuneObsStyleEl.value });
+    });
+  }
+  if (tuneObsCenterEl) tuneObsCenterEl.addEventListener('input', () => setTune({ obsCenter: parseFloat(tuneObsCenterEl.value) }));
+  if (tuneObsRepelEl) tuneObsRepelEl.addEventListener('input', () => setTune({ obsRepel: parseFloat(tuneObsRepelEl.value) }));
+  if (tuneObsDistEl) tuneObsDistEl.addEventListener('input', () => setTune({ obsDist: parseFloat(tuneObsDistEl.value) }));
+  if (tuneObsOrphansEl) tuneObsOrphansEl.addEventListener('change', () => setTune({ obsOrphans: tuneObsOrphansEl.checked }));
+  if (tuneObsAtomicEl) tuneObsAtomicEl.addEventListener('change', () => setTune({ obsAtomic: tuneObsAtomicEl.checked }));
+  if (btnObsTimelapse) {
+    btnObsTimelapse.addEventListener('click', () => {
+      if (obsidianSim.timelapseActive) stopObsidianTimelapse();
+      else startObsidianTimelapse();
+    });
+  }
+  if (btnObsStyleQuick) {
+    btnObsStyleQuick.addEventListener('click', () => {
+      const next = tuneState.obsStyle === 'midnight' ? 'charcoal' : (tuneState.obsStyle === 'charcoal' ? 'project' : 'midnight');
+      if (skin !== 'obsidian') applySkin('obsidian', { skipSave: true });
+      if (layout !== 'dandelion') applyLayout('dandelion', { skipSave: true, skipFit: true });
+      setTune({ obsStyle: next });
+    });
+  }
+  if (btnObsTimelapseHud) {
+    btnObsTimelapseHud.addEventListener('click', () => {
+      if (obsidianSim.timelapseActive) stopObsidianTimelapse();
+      else startObsidianTimelapse();
+    });
+  }
+  if (btnObsGearHud) btnObsGearHud.addEventListener('click', () => toggleTune(true));
   const tuneShowcaseSec = document.getElementById('tune-showcase-sec');
   if (tuneShowcaseSec && BOOT.showcaseAvailable) {
     tuneShowcaseSec.style.display = 'flex';
@@ -5623,6 +6671,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     targetRotY = 0.35; targetRotX = 0.22; targetPanX = 0; targetPanY = 0; targetZoom = 1.0;
     userOffsets.clear();
     diveHistory = [];
+    if (obsidianSim.timelapseActive) stopObsidianTimelapse();
+    obsidianSimForceFresh = true;
     setOpenItemsOnly(false, { skipFit: true, skipSave: true });
     selected = null;
     inspectorEl.classList.add('closed');
@@ -5633,6 +6683,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     fitVisibleCamera();
     if (recentOpen) renderRecentPanel();
     syncModeHint();
+    syncObsCornerBar();
     clearTimeout(saveTimer);
     savePersistedState();
   });
@@ -5656,6 +6707,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     selected = null;
     inspectorEl.classList.add('closed');
     if (inspCopyBriefBtn) inspCopyBriefBtn.disabled = true;
+    syncObsCornerBar();
     scheduleSaveState();
   });
   document.getElementById('insp-pulse').addEventListener('click', () => { if (selected) firePulse(selected); });
@@ -5713,7 +6765,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       timelineCutoff,
       pinnedCount: (userOffsets.get(layout) || new Map()).size,
       tuneOpen,
-      tune: { ...tuneState },
+      tune: { ...tuneState, obsEngineV2: 2 },
     }),
     get panMode() { return panMode; },
     getTune: () => ({ ...tuneState }),
@@ -5730,6 +6782,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     setTune,
     rearrangeLayout,
     resetTune,
+    startObsidianTimelapse,
+    stopObsidianTimelapse,
     copyBrief,
   };
 
