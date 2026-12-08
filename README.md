@@ -1,6 +1,6 @@
 # multi-agent-mem
 
-**Local-First Shared Semantic Memory, Crash-Safe Multi-Client Session Archiver & 64-View Interactive Knowledge Graph Explorer for AI Coding Agents.**
+**Local-First Shared Semantic Memory, Crash-Safe Multi-Client Session Archiver & 72-View Interactive Knowledge Graph Explorer for AI Coding Agents.**
 
 `multi-agent-mem` unifies **Google Antigravity** (`App`, `IDE`, and `CLI`), **OpenAI Codex CLI**, and **Claude Code** around one local, privacy-preserving semantic memory palace (**MemPalace** + **ONNX EmbeddingGemma-300M**) and an incremental **SQLite Session Archiver**—complete with a zero-CDN, 60-FPS **Interactive Memory & Temporal Knowledge Graph Explorer**.
 
@@ -13,7 +13,7 @@ Switching between AI coding agents usually fragments engineering context across 
 - **Cross-Agent Continuity:** Decisions, handoffs, and structured session summaries written in Codex are immediately searchable from Antigravity and Claude Code over a single loopback **Streamable HTTP MCP** endpoint (`http://127.0.0.1:8765/mcp`).
 - **100% Local Embeddings & Privacy:** Powered by quantized `embeddinggemma-300m-ONNX` running completely offline after initial setup—no cloud memory SaaS, no external telemetry, and no API keys required for retrieval.
 - **Forensic Read-Only Session Archiving:** Reads all 5 client stores strictly in read-only mode, scrubs secrets and tokens before summarization, tracks SHA-256 content hashes separately from title edits, and resumes cleanly after crashes or network drops without duplicating drawers.
-- **Visual Second-Brain Exploration:** Renders your entire multi-project memory palace—Wings, Sessions, Architectural Decisions, Handoffs, Temporal KG Triples, Cross-Wing Tunnels, and Bilingual Semantic Links—across **8 Visual Skins × 8 Layouts (64 live views)** in a single zero-CDN HTML/Canvas2D engine.
+- **Visual Second-Brain Exploration:** Renders your entire multi-project memory palace—Wings, Sessions, Architectural Decisions, Handoffs, Temporal KG Triples, Cross-Wing Tunnels, and Bilingual Semantic Links—across **9 Visual Skins × 8 Layouts (72 live views)** in a single zero-CDN HTML/Canvas2D engine.
 
 ---
 
@@ -77,7 +77,7 @@ flowchart LR
   - **Redacted Patch Batches (`--prepare-batches` + `apply-summaries`):** Exports secret-redacted excerpt batches for controlled subagent workers and validates every output against [`memory-kit/session-summary.schema.json`](memory-kit/session-summary.schema.json) and valid turn bounds.
 
 ### 3. Interactive Memory & Session Graph Explorer (`export-graph` & `serve-graph`)
-- **8 Live-Switchable Visual Skins × 8 Layouts = 64 Views** (100% vanilla HTML/CSS/Canvas2D, **zero external CDNs**, no frontend build step):
+- **9 Live-Switchable Visual Skins × 8 Layouts = 72 Views** (100% vanilla HTML/CSS/Canvas2D, **zero external CDNs**, no frontend build step):
 
 | Visual Skins (`SKIN`) | Structural Layouts (`LAYOUT`) |
 | :--- | :--- |
@@ -88,7 +88,8 @@ flowchart LR
 | **5. Luxury Astrolabe** — Brushed obsidian & celestial gold orbital reticles | **Palace Tree** — Hierarchical `Wing → Session → Decision` tiers |
 | **6. Cyber Telemetry** — High-contrast neon PCB routing & rotating target locks | **Timeline** — Chronological project swimlanes with playback scrubber |
 | **7. Neural Dendrites** — Bioluminescent multipolar neuron somas & tapering dendrites | **Radial Ego** — `1-hop` / `2-hop` / `Outer` concentric focus rings |
-| **8. Second Brain** — Authentic Obsidian Graph (`🌌 Midnight` & `🌗 Charcoal` presets, `500+` atomic leaves & `🪄 Timelapse`) | **KG Triples** — Entity-centric predicate graph (`ACTIVE` vs dashed `EXPIRED`) |
+| **8. Obsidian Midnight** — Contrast-calibrated (`>=5.4:1`) `#0d0f17` MOC dandelion bouquets | **KG Triples** — Entity-centric predicate graph (`ACTIVE` vs dashed `EXPIRED`) |
+| **9. Obsidian Classic** — Eye-restful `#1e1e1e` Charcoal with 1-to-1 Semantic Memory Role Groups & interactive spotlight legend | |
 
 - **5 Toggleable Edge Layers:** `Structure`, `Summary Decisions`, `Temporal KG Triples`, `Tunnels & Cross-Wing Bridges`, and automatic client-side bilingual (Arabic + English) TF-IDF **`Semantic Links`**.
 - **Built for Daily Engineering Flow:**
