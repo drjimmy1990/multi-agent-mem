@@ -526,15 +526,28 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   .obs-legend-list {
     display: flex; flex-direction: column; gap: 2px;
   }
+  .obs-leg-row-wrap {
+    display: flex; align-items: center; gap: 3px;
+  }
   .obs-leg-row {
+    flex: 1; min-width: 0;
     appearance: none; border: 1px solid transparent; background: transparent;
     color: var(--text-main); border-radius: 6px; padding: 3px 6px;
     display: flex; align-items: center; justify-content: space-between; gap: 7px;
     font-size: 11.5px; font-family: var(--font-ui); cursor: pointer; text-align: left;
-    transition: background 0.12s, border-color 0.12s;
+    transition: background 0.12s, border-color 0.12s, opacity 0.12s;
   }
   .obs-leg-row:hover { background: rgba(255,255,255,0.06); border-color: var(--glass-border); }
   .obs-leg-row.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+  .obs-leg-row.is-hidden { opacity: 0.42; text-decoration: line-through; }
+  .obs-leg-eye {
+    appearance: none; border: 1px solid transparent; background: transparent;
+    color: var(--text-muted); border-radius: 5px; padding: 2px 5px;
+    font-size: 11px; line-height: 1; cursor: pointer; flex-shrink: 0;
+    transition: color 0.12s, background 0.12s, opacity 0.12s;
+  }
+  .obs-leg-eye:hover { color: var(--text-main); background: rgba(255,255,255,0.08); }
+  .obs-leg-eye.is-off { opacity: 0.38; color: var(--text-dim); }
   .obs-leg-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
   .obs-leg-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
   .obs-leg-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -730,7 +743,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       <button id="btn-move" class="btn" title="Arrange mode: drag any Wing to move the whole project cluster, or drag individual nodes (shortcut: M or hold Alt)">✋ Move: Off</button>
       <button id="btn-pulse" class="btn" title="Fire retrieval pulse wave">⚡ Pulse</button>
       <button id="btn-hop" class="btn" title="Neighborhood isolation">Hop: Off</button>
-      <button id="btn-labels" class="btn" title="Label density">Labels: Auto</button>
+      <button id="btn-entities" class="btn" title="Quickly hide or show KG Entity nodes across all layouts (shortcut: E · also in Filters → Node Types)">Entities: On</button>
+      <button id="btn-labels" class="btn" title="Cycle canvas text labels: Auto → Minimal → Off (hide all labels) → All (shortcut: L)">Labels: Auto</button>
       <button id="btn-motion" class="btn" title="Pause or resume motion">Pause</button>
       <button id="btn-export-png" class="btn" title="Download current canvas snapshot as PNG">📷 PNG</button>
       <button id="btn-dock-toggle" class="btn" title="Collapse or expand skin, layout, and project dock">▴ Dock</button>
@@ -940,7 +954,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     </div>
   </div>
   <div id="obs-legend-list" class="obs-legend-list"></div>
-  <div class="obs-legend-hint">Hover or click a group to spotlight</div>
+  <div class="obs-legend-hint">Click name to spotlight · 👁 to hide/show</div>
 </aside>
 
 <!-- Right Slide-Over Inspector -->
@@ -1015,6 +1029,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const statHint = document.getElementById('stat-hint');
   const btnRefresh = document.getElementById('btn-refresh');
   const btnHop = document.getElementById('btn-hop');
+  const btnEntities = document.getElementById('btn-entities');
   const btnLabels = document.getElementById('btn-labels');
   const btnMotion = document.getElementById('btn-motion');
   const btnFilters = document.getElementById('btn-filters');
@@ -1093,7 +1108,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const VALID_SKINS_SET = new Set(['nebula', 'supermemory', 'blueprint', 'brain', 'astrolabe', 'cyber', 'dendrites', 'obsidian', 'obsidian_classic']);
   const VALID_LAYOUTS_SET = new Set(['force3d', 'orbital', 'dendrites', 'dandelion', 'tree', 'timeline', 'radial', 'kg']);
   const VALID_LAYERS_LIST = ['structure', 'decisions', 'kg', 'tunnels', 'similarity'];
-  const VALID_KINDS_LIST = ['wing', 'session', 'decision', 'handoff', 'entity'];
+  const VALID_KINDS_LIST = ['wing', 'session', 'decision', 'handoff', 'entity', 'outcome', 'task', 'tag'];
+  const ATOMIC_KINDS_SET = new Set(['outcome', 'task', 'tag']);
 
   // Runtime state (preserved across skin & layout switches!)
   let skin = BOOT.defaultSkin || 'nebula';
@@ -1102,7 +1118,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   let hudTopPx = 148, hudBottomPx = 56;
   let t = 0;
   let motionPaused = false;
-  let labelMode = 'auto'; // 'minimal' | 'auto' | 'all'
+  let labelMode = 'auto'; // 'auto' | 'minimal' | 'off' | 'all'
   let hopMode = 0; // 0 = off, 1 = 1-hop, 2 = 2-hop
   let panMode = false; // Left-drag background panning in 3D mode (always active in 2D)
   let spacePressed = false; // Temporary Space+Drag panning
@@ -1718,8 +1734,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       ['decision', 'Decision', '#f59e0b'],
       ['handoff', 'Handoff', '#34d399'],
       ['entity', 'KG Entity', '#f472b6'],
+      ['outcome', 'Outcome (2nd Brain)', '#8bd5ca'],
+      ['task', 'Open Task (2nd Brain)', '#f6c177'],
+      ['tag', 'Tag / Stub (2nd Brain)', '#8c97b3'],
     ];
-    const kindCnt = (RAW.counts && RAW.counts.nodes_by_kind) || {};
+    const kindCnt = {};
+    NODES.forEach(n => { kindCnt[n.kind] = (kindCnt[n.kind] || 0) + 1; });
     document.getElementById('flt-kinds').innerHTML = kindsMeta.map(([id, lbl, col]) => `
       <div class="flt-item">
         <label><input type="checkbox" data-flt="kind" value="${id}" ${filterState.kinds.has(id) ? 'checked' : ''} />
@@ -1769,6 +1789,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const target = setMap[grp];
         if (cb.checked) target.add(cb.value); else target.delete(cb.value);
         if (grp === 'wing') buildProjectPills();
+        if (grp === 'kind') syncEntitiesBtn();
+        obsLegendSig = '';
         if (grp !== 'layer' || layout === 'dandelion') {
           computeLayoutTargets(false);
           if (grp !== 'layer') fitVisibleCamera();
@@ -1805,6 +1827,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   function isNodeVisible(n) {
     if (n._atomicLeaf) {
       if (!isAtomicAllowed()) return false;
+      if (!filterState.kinds.has(n.kind)) return false;
       if (n._orphanCandidate && layout === 'dandelion' && tuneState.obsStyle !== 'midnight' && !tuneState.obsOrphans) return false;
       if (n.wing && filterState.wings.size > 0 && !filterState.wings.has(n.wing)) return false;
       if (n.source && filterState.sources.size > 0 && !filterState.sources.has(n.source)) return false;
@@ -3402,14 +3425,16 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
             ctx.stroke();
           }
 
-          const frontLeft = corners.reduce((best, p) => (
-            (p.py - p.px * 0.45) > (best.py - best.px * 0.45) ? p : best
-          ), corners[0]);
-          ctx.fillStyle = 'rgba(103, 232, 249, 0.72)';
-          ctx.font = '600 10.5px Consolas, ui-monospace, monospace';
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'top';
-          ctx.fillText(`${pad.tag} // ${pad.wing}`, frontLeft.px + 6, frontLeft.py + 5);
+          if (labelMode !== 'off') {
+            const frontLeft = corners.reduce((best, p) => (
+              (p.py - p.px * 0.45) > (best.py - best.px * 0.45) ? p : best
+            ), corners[0]);
+            ctx.fillStyle = 'rgba(103, 232, 249, 0.72)';
+            ctx.font = '600 10.5px Consolas, ui-monospace, monospace';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillText(`${pad.tag} // ${pad.wing}`, frontLeft.px + 6, frontLeft.py + 5);
+          }
           ctx.restore();
         });
       } else {
@@ -3598,9 +3623,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const botY = Math.min(H - 24, H - hudBottomPx - 4);
         ctx.strokeStyle = 'rgba(148,163,184,0.10)';
         ctx.beginPath(); ctx.moveTo(p.px, topY); ctx.lineTo(p.px, botY); ctx.stroke();
-        ctx.fillStyle = guideText;
-        ctx.textAlign = 'center';
-        ctx.fillText(tk.label, p.px, topY + 12);
+        if (labelMode !== 'off') {
+          ctx.fillStyle = guideText;
+          ctx.textAlign = 'center';
+          ctx.fillText(tk.label, p.px, topY + 12);
+        }
       });
     } else if (layout === 'radial') {
       const c = projectPoint(0, 0, 0);
@@ -3611,9 +3638,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         ctx.beginPath();
         ctx.ellipse(c.px, c.py, rg.r * zoom, rg.r * 0.84 * zoom, 0, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = guideText;
-        ctx.textAlign = 'center';
-        ctx.fillText(rg.label, c.px, c.py - rg.r * 0.84 * zoom - 4);
+        if (labelMode !== 'off') {
+          ctx.fillStyle = guideText;
+          ctx.textAlign = 'center';
+          ctx.fillText(rg.label, c.px, c.py - rg.r * 0.84 * zoom - 4);
+        }
       });
     } else if (layout === 'tree') {
       const sp = tuneState.spread || 1.0;
@@ -3622,9 +3651,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const p = projectPoint(0, ty, 0);
         ctx.strokeStyle = 'rgba(148,163,184,0.08)';
         ctx.beginPath(); ctx.moveTo(24, p.py); ctx.lineTo(W - 24, p.py); ctx.stroke();
-        ctx.fillStyle = guideText;
-        ctx.textAlign = 'left';
-        ctx.fillText(lbl, 24, p.py - 6);
+        if (labelMode !== 'off') {
+          ctx.fillStyle = guideText;
+          ctx.textAlign = 'left';
+          ctx.fillText(lbl, 24, p.py - 6);
+        }
       });
     }
     ctx.restore();
@@ -3838,7 +3869,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     const denseEdges = visEdges.length > 220;
     let kgPillsDrawn = 0;
-    const maxUnfocusedKgPills = labelMode === 'all' ? 48 : (labelMode === 'minimal' ? 0 : (zoom > 1.2 ? 24 : 10));
+    const maxUnfocusedKgPills = labelMode === 'all' ? 48 : ((labelMode === 'minimal' || labelMode === 'off') ? 0 : (zoom > 1.2 ? 24 : 10));
 
     visEdges.forEach((e, eIdx) => {
       const a = BY_ID.get(e.source), b = BY_ID.get(e.target);
@@ -4009,8 +4040,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
       }
 
-      // Explicit KG predicate pill label (shown on focused edges, or capped in KG Triples layout — never flooding Solar Rings!)
-      const showKgPill = isKg && e.predicate && (
+      // Explicit KG predicate pill label (suppressed completely when labelMode === 'off')
+      const showKgPill = labelMode !== 'off' && isKg && e.predicate && (
         isFocusedHighlight ||
         (layout === 'kg' && !focusNode && kgPillsDrawn < maxUnfocusedKgPills && (eIdx % Math.max(1, Math.floor(visEdges.length / 26)) === 0))
       );
@@ -4181,6 +4212,16 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
       } else if (skin === 'supermemory') {
         if (n.kind === 'wing') {
+          if (labelMode === 'off') {
+            ctx.shadowColor = col; ctx.shadowBlur = isHov || isSel ? 18 : 10;
+            ctx.fillStyle = 'rgba(17,20,30,0.92)'; ctx.strokeStyle = col;
+            ctx.lineWidth = isHov || isSel ? 2.2 : 1.5;
+            ctx.beginPath(); ctx.arc(n.px, n.py, r * 1.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.shadowBlur = 0; ctx.fillStyle = col;
+            ctx.beginPath(); ctx.arc(n.px, n.py, r * 0.52, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+            return;
+          }
           ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
           const tw = ctx.measureText(n.label).width;
           const bw = tw + 22, bh = 26;
@@ -4401,7 +4442,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         ctx.arc(n.px, n.py, arcR, -Math.PI * 0.88, -Math.PI * 0.12);
         ctx.stroke();
         ctx.setLineDash([]);
-        if (zoom > 0.75 || openItemsOnly || isHov || isSel) {
+        if (labelMode !== 'off' && (zoom > 0.75 || openItemsOnly || isHov || isSel)) {
           const bx = n.px + (r + 3.5) * 0.72;
           const by = n.py - (r + 3.5) * 0.72;
           const cntTxt = String(n.open_items.length);
@@ -4418,19 +4459,20 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         ctx.restore();
       }
 
-      // Queue labels for priority collision-free pass
-      // Obsidian Second-Brain enforces ZERO label clutter at overview zoom; labels appear on hover/select/search or deep zoom (>1.45x)
+      // Queue labels for priority collision-free pass (labelMode === 'off' suppresses ALL canvas text labels)
       const isSameNameWingEntity = n.kind === 'entity' && n.label === n.wing && layout !== 'kg';
-      const showLbl = isObs
-        ? (labelMode === 'all'
-          || isHov || isSel || isMatch || act > 0.35
-          || ((hovered || selected) && activeSet && activeSet.has(n.id))
-          || (labelMode === 'auto' && zoom >= 1.45 && (n.kind === 'wing' || n.kind === 'session' || n.kind === 'entity')))
-        : (labelMode === 'all'
-          || isHov || isSel || isMatch || act > 0.35
-          || n.kind === 'wing'
-          || (!isSameNameWingEntity && (n.kind === 'entity' || n.kind === 'handoff') && (layout === 'kg' || (labelMode === 'auto' && zoom >= 0.72)))
-          || (labelMode === 'auto' && ((activeSet && activeSet.has(n.id) && !isSameNameWingEntity) || (n.kind === 'session' && zoom >= 1.15))));
+      const showLbl = labelMode === 'off'
+        ? false
+        : (isObs
+          ? (labelMode === 'all'
+            || isHov || isSel || isMatch || act > 0.35
+            || ((hovered || selected) && activeSet && activeSet.has(n.id))
+            || (labelMode === 'auto' && zoom >= 1.45 && (n.kind === 'wing' || n.kind === 'session' || n.kind === 'entity')))
+          : (labelMode === 'all'
+            || isHov || isSel || isMatch || act > 0.35
+            || n.kind === 'wing'
+            || (!isSameNameWingEntity && (n.kind === 'entity' || n.kind === 'handoff') && (layout === 'kg' || (labelMode === 'auto' && zoom >= 0.72)))
+            || (labelMode === 'auto' && ((activeSet && activeSet.has(n.id) && !isSameNameWingEntity) || (n.kind === 'session' && zoom >= 1.15)))));
 
       if (showLbl) {
         const prio = isHov ? 100 : (isSel ? 95 : (isMatch ? 85 : (n.kind === 'wing' ? 75 : (n.kind === 'entity' || n.kind === 'handoff' ? 65 : (n.kind === 'session' ? 45 : 25)))));
@@ -5367,6 +5409,64 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
   }
 
+  const ROLE_KINDS_BY_GROUP = {
+    'role:hub': ['wing'],
+    'role:session': ['session'],
+    'role:decision': ['decision', 'handoff'],
+    'role:outcome': ['outcome'],
+    'role:task': ['task'],
+    'role:entity': ['entity'],
+    'role:tag': ['tag'],
+  };
+
+  function isObsGroupVisible(gKey) {
+    if (ROLE_KINDS_BY_GROUP[gKey]) {
+      return ROLE_KINDS_BY_GROUP[gKey].some(k => filterState.kinds.has(k));
+    }
+    if (gKey && gKey.startsWith('wing:')) {
+      return filterState.wings.has(gKey.slice(5));
+    }
+    if (gKey === 'moc:hub') {
+      return filterState.kinds.has('wing') || filterState.kinds.has('session');
+    }
+    return true;
+  }
+
+  function toggleObsGroupVisibility(gKey) {
+    if (ROLE_KINDS_BY_GROUP[gKey]) {
+      const ks = ROLE_KINDS_BY_GROUP[gKey];
+      const currentlyOn = ks.some(k => filterState.kinds.has(k));
+      ks.forEach(k => {
+        if (currentlyOn) filterState.kinds.delete(k);
+        else filterState.kinds.add(k);
+      });
+      if (currentlyOn && obsPinnedGroup === gKey) obsPinnedGroup = null;
+      obsLegendSig = '';
+      buildFilterUI();
+      syncEntitiesBtn();
+      computeLayoutTargets(false);
+      if (recentOpen) renderRecentPanel();
+      scheduleSaveState();
+      return;
+    }
+    if (gKey && gKey.startsWith('wing:')) {
+      const wName = gKey.slice(5);
+      if (filterState.wings.has(wName) && filterState.wings.size > 1) {
+        filterState.wings.delete(wName);
+        if (obsPinnedGroup === gKey) obsPinnedGroup = null;
+      } else {
+        filterState.wings.add(wName);
+      }
+      obsLegendSig = '';
+      buildFilterUI();
+      buildProjectPills();
+      computeLayoutTargets(false);
+      fitVisibleCamera();
+      if (recentOpen) renderRecentPanel();
+      scheduleSaveState();
+    }
+  }
+
   function renderObsidianLegend(visNodes) {
     if (!obsLegendEl || !obsLegendListEl) return;
     if (!isObsidianMode()) {
@@ -5387,13 +5487,16 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     let groups = [];
     if (style === 'charcoal') {
       if (obsLegendModeEl) obsLegendModeEl.textContent = 'By Role';
-      groups = OBSIDIAN_CLASSIC_ROLE_GROUPS
-        .map(g => ({ ...g, count: counts.get(g.key) || 0 }))
-        .filter(g => g.count > 0);
+      groups = OBSIDIAN_CLASSIC_ROLE_GROUPS.map(g => ({
+        ...g,
+        count: counts.get(g.key) || 0,
+        visible: isObsGroupVisible(g.key),
+        canToggle: true,
+      }));
     } else {
       if (obsLegendModeEl) obsLegendModeEl.textContent = style === 'midnight' ? 'MOC Bouquets' : 'By Project';
       if (style === 'midnight' && (counts.get('moc:hub') || 0) > 0) {
-        groups.push({ key: 'moc:hub', label: 'MOC Hub', color: MIDNIGHT_HUB_COLOR, count: counts.get('moc:hub') || 0 });
+        groups.push({ key: 'moc:hub', label: 'MOC Hub', color: MIDNIGHT_HUB_COLOR, count: counts.get('moc:hub') || 0, visible: true, canToggle: false });
       }
       const rankMap = obsidianSim && obsidianSim.wingRank;
       const wingsOrdered = (RAW.wings || []).slice().sort((a, b) => {
@@ -5404,44 +5507,60 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       wingsOrdered.forEach(w => {
         const key = 'wing:' + w.wing;
         const cnt = counts.get(key) || 0;
-        if (cnt > 0) {
+        const vis = isObsGroupVisible(key);
+        if (cnt > 0 || !vis) {
           groups.push({
             key,
             label: w.wing,
             color: obsidianWingBouquetColor(w.wing),
             count: cnt,
+            visible: vis,
+            canToggle: true,
           });
         }
       });
     }
 
-    if (obsPinnedGroup && !groups.some(g => g.key === obsPinnedGroup)) {
+    if (obsPinnedGroup && !groups.some(g => g.key === obsPinnedGroup && g.visible)) {
       obsPinnedGroup = null;
     }
     if (btnObsLegClear) {
       btnObsLegClear.style.display = obsPinnedGroup ? 'inline-flex' : 'none';
     }
 
-    const sig = style + '|' + (obsPinnedGroup || '') + '|' + groups.map(g => `${g.key}:${g.count}:${g.color}`).join(',');
+    const sig = style + '|' + (obsPinnedGroup || '') + '|' + groups.map(g => `${g.key}:${g.count}:${g.visible ? 1 : 0}:${g.color}`).join(',');
     if (sig === obsLegendSig) return;
     obsLegendSig = sig;
 
     obsLegendListEl.innerHTML = groups.map(g => `
-      <button type="button" class="obs-leg-row ${obsPinnedGroup === g.key ? 'active' : ''}" data-leg-key="${escHtml(g.key)}" title="Click to pin spotlight on ${escHtml(g.label)} (${g.count} nodes)">
-        <span class="obs-leg-left">
-          <span class="obs-leg-dot" style="background:${g.color}"></span>
-          <span class="obs-leg-name">${escHtml(g.label)}</span>
-        </span>
-        <span class="obs-leg-cnt">${g.count}</span>
-      </button>`).join('');
+      <div class="obs-leg-row-wrap">
+        <button type="button" class="obs-leg-row ${obsPinnedGroup === g.key ? 'active' : ''} ${g.visible ? '' : 'is-hidden'}" data-leg-key="${escHtml(g.key)}" title="${g.visible ? `Click to spotlight ${escHtml(g.label)} (${g.count} nodes)` : `${escHtml(g.label)} is hidden — click 👁 to show`}">
+          <span class="obs-leg-left">
+            <span class="obs-leg-dot" style="background:${g.color}"></span>
+            <span class="obs-leg-name">${escHtml(g.label)}</span>
+          </span>
+          <span class="obs-leg-cnt">${g.count}</span>
+        </button>
+        ${g.canToggle ? `<button type="button" class="obs-leg-eye ${g.visible ? '' : 'is-off'}" data-leg-eye="${escHtml(g.key)}" title="${g.visible ? `Hide ${escHtml(g.label)}` : `Show ${escHtml(g.label)}`}" aria-label="Toggle ${escHtml(g.label)} visibility">👁</button>` : ''}
+      </div>`).join('');
 
     obsLegendListEl.querySelectorAll('.obs-leg-row').forEach(btn => {
       const gk = btn.dataset.legKey;
-      btn.addEventListener('mouseenter', () => { obsHoverGroup = gk; });
+      btn.addEventListener('mouseenter', () => { if (isObsGroupVisible(gk)) obsHoverGroup = gk; });
       btn.addEventListener('mouseleave', () => { if (obsHoverGroup === gk) obsHoverGroup = null; });
       btn.addEventListener('click', () => {
+        if (!isObsGroupVisible(gk)) {
+          toggleObsGroupVisibility(gk);
+          return;
+        }
         obsPinnedGroup = (obsPinnedGroup === gk) ? null : gk;
         obsLegendSig = '';
+      });
+    });
+    obsLegendListEl.querySelectorAll('.obs-leg-eye').forEach(eyeBtn => {
+      eyeBtn.addEventListener('click', ev => {
+        ev.stopPropagation();
+        toggleObsGroupVisibility(eyeBtn.dataset.legEye);
       });
     });
   }
@@ -5747,6 +5866,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       selectedWings: isAllWings ? '__all__' : Array.from(filterState.wings),
       layers: Array.from(filterState.layers),
       kinds: Array.from(filterState.kinds),
+      hasAtomicKindsV2: true,
       userOffsets: serializeOffsets(),
       tune: { ...tuneState, obsEngineV2: 2 },
     };
@@ -5809,9 +5929,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const explicitBootLayout = Boolean(BOOT.defaultLayout && BOOT.defaultLayout !== 'force3d' && VALID_LAYOUTS_SET.has(BOOT.defaultLayout));
 
     if (!fromHashChange && saved) {
-      if (typeof saved.labelMode === 'string' && ['minimal', 'auto', 'all'].includes(saved.labelMode)) {
+      if (typeof saved.labelMode === 'string' && ['off', 'minimal', 'auto', 'all'].includes(saved.labelMode)) {
         labelMode = saved.labelMode;
-        btnLabels.textContent = 'Labels: ' + labelMode[0].toUpperCase() + labelMode.slice(1);
       }
       if (typeof saved.hopMode === 'number' && [0, 1, 2].includes(saved.hopMode)) {
         hopMode = saved.hopMode;
@@ -5831,6 +5950,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const nextKinds = saved.kinds.filter(k => VALID_KINDS_LIST.includes(k));
         if (nextKinds.length || saved.kinds.length === 0) {
           filterState.kinds = new Set(nextKinds);
+          if (!saved.hasAtomicKindsV2) {
+            ATOMIC_KINDS_SET.forEach(ak => filterState.kinds.add(ak));
+          }
         }
       }
       if (saved.userOffsets) {
@@ -5857,6 +5979,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
     }
     syncTuneUI();
+    syncLabelsBtn();
+    syncEntitiesBtn();
 
     const allWings = (RAW.wings || []).map(w => w.wing);
     if (hash.project !== undefined && hash.project !== null) {
@@ -6698,6 +6822,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (nextA !== tuneState.obsAtomic) { tuneState.obsAtomic = nextA; needsLayout = true; needsFit = true; }
     }
     syncTuneUI();
+    syncLabelsBtn();
+    syncEntitiesBtn();
     if (needsLayout) {
       computeLayoutTargets(false);
       if (needsFit && !(opts && opts.skipFit)) fitVisibleCamera();
@@ -6715,6 +6841,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     tuneState.seed = (tuneState.seed + 1) % 999 || 1;
     obsidianSimForceFresh = true;
     syncTuneUI();
+    syncLabelsBtn();
+    syncEntitiesBtn();
     computeLayoutTargets(false);
     fitVisibleCamera();
     firePulse(selected || hovered || BY_ID.get(egoCenterId));
@@ -6726,6 +6854,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     Object.assign(tuneState, DEFAULT_TUNE);
     obsidianSimForceFresh = true;
     syncTuneUI();
+    syncLabelsBtn();
+    syncEntitiesBtn();
     computeLayoutTargets(false);
     fitVisibleCamera();
     scheduleSaveState();
@@ -6858,6 +6988,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     } else if ((ev.key === 't' || ev.key === 'T') && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
       ev.preventDefault();
       toggleTune();
+    } else if ((ev.key === 'l' || ev.key === 'L') && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      ev.preventDefault();
+      cycleLabelMode();
+    } else if ((ev.key === 'e' || ev.key === 'E') && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      ev.preventDefault();
+      toggleEntities();
     } else if (ev.key === 'm' || ev.key === 'M') {
       setMoveMode(!moveMode);
     }
@@ -6883,6 +7019,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     filterState.statuses = new Set(['indexed', 'partial', 'needs_export', 'awaiting_summary']);
     buildFilterUI();
     buildProjectPills();
+    syncEntitiesBtn();
+    obsLegendSig = '';
     computeLayoutTargets(false);
     fitVisibleCamera();
     if (recentOpen) renderRecentPanel();
@@ -6898,12 +7036,46 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     scheduleSaveState();
   });
 
-  btnLabels.addEventListener('click', () => {
-    const order = ['minimal', 'auto', 'all'];
-    labelMode = order[(order.indexOf(labelMode) + 1) % order.length];
+  function syncLabelsBtn() {
+    if (!btnLabels) return;
     btnLabels.textContent = 'Labels: ' + labelMode[0].toUpperCase() + labelMode.slice(1);
+    btnLabels.classList.toggle('active', labelMode === 'off');
+  }
+
+  function cycleLabelMode() {
+    const order = ['auto', 'minimal', 'off', 'all'];
+    const idx = order.indexOf(labelMode);
+    labelMode = order[(idx < 0 ? 0 : idx + 1) % order.length];
+    syncLabelsBtn();
     scheduleSaveState();
-  });
+    return labelMode;
+  }
+
+  function syncEntitiesBtn() {
+    if (!btnEntities) return;
+    const on = filterState.kinds.has('entity');
+    btnEntities.textContent = on ? 'Entities: On' : 'Entities: Off';
+    btnEntities.classList.toggle('active', !on);
+  }
+
+  function toggleEntities(forceOn) {
+    const nextOn = typeof forceOn === 'boolean' ? forceOn : !filterState.kinds.has('entity');
+    if (nextOn) filterState.kinds.add('entity');
+    else {
+      filterState.kinds.delete('entity');
+      if (obsPinnedGroup === 'role:entity') obsPinnedGroup = null;
+    }
+    obsLegendSig = '';
+    syncEntitiesBtn();
+    buildFilterUI();
+    computeLayoutTargets(false);
+    if (recentOpen) renderRecentPanel();
+    scheduleSaveState();
+    return nextOn;
+  }
+
+  btnLabels.addEventListener('click', () => cycleLabelMode());
+  if (btnEntities) btnEntities.addEventListener('click', () => toggleEntities());
 
   btnMotion.addEventListener('click', () => {
     motionPaused = !motionPaused;
