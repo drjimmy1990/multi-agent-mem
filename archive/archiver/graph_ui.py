@@ -513,6 +513,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .obs-legend.visible { display: flex; }
   .obs-legend.shifted { left: 294px; }
+  .obs-legend.shifted-wide { left: 374px; }
   .obs-legend.collapsed .obs-legend-list,
   .obs-legend.collapsed .obs-legend-hint { display: none; }
   .obs-legend-head {
@@ -548,6 +549,24 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .obs-leg-eye:hover { color: var(--text-main); background: rgba(255,255,255,0.08); }
   .obs-leg-eye.is-off { opacity: 0.38; color: var(--text-dim); }
+  .obs-group-select {
+    appearance: none; background: rgba(255,255,255,0.06); color: var(--accent-text);
+    border: 1px solid var(--glass-border-hi); border-radius: 6px;
+    padding: 2px 18px 2px 6px; font-size: 10.5px; font-family: var(--font-ui); font-weight: 600;
+    cursor: pointer; outline: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+    background-position: calc(100% - 9px) 52%, calc(100% - 5px) 52%;
+    background-size: 4px 4px, 4px 4px; background-repeat: no-repeat;
+  }
+  .obs-group-select option { background: #181a22; color: #f1f5f9; }
+  .rec-open-tasks {
+    margin: 4px 0 0; padding: 5px 8px; border-radius: 6px;
+    background: rgba(246, 193, 119, 0.09); border: 1px solid rgba(246, 193, 119, 0.28);
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .rec-open-task-item {
+    font-size: 11.5px; line-height: 1.4; color: #fde68a; word-break: break-word;
+  }
   .obs-leg-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
   .obs-leg-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
   .obs-leg-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -737,7 +756,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       <button id="btn-filters" class="btn" title="Toggle filters panel">Filters</button>
       <button id="btn-recent" class="btn" title="Chronological sessions feed & 1-click jump to latest session (shortcut: R)">🕒 Recent</button>
-      <button id="btn-open-items" class="btn" title="Filter to sessions with unresolved open items">📋 Open Items <span id="open-items-count" class="open-cnt-badge">0</span></button>
+      <button id="btn-open-items" class="btn" title="Filter graph & open readable backlog of unfinished tasks across all sessions">📋 Open Tasks <span id="open-items-count" class="open-cnt-badge">0</span></button>
       <button id="btn-pan" class="btn" title="Pan background by dragging (always active in 2D; toggles Left-Drag Pan vs 3D Orbit in 3D Force · shortcut: P or hold Space)">🖐 Pan: Off</button>
       <button id="btn-fit" class="btn" title="Center and fit all currently visible nodes on screen (shortcut: F)">🎯 Fit</button>
       <button id="btn-move" class="btn" title="Arrange mode: drag any Wing to move the whole project cluster, or drag individual nodes (shortcut: M or hold Alt)">✋ Move: Off</button>
@@ -765,8 +784,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         <button class="pill" data-skin="astrolabe">5. Luxury Astrolabe</button>
         <button class="pill" data-skin="cyber">6. Cyber Telemetry</button>
         <button class="pill" data-skin="dendrites">7. Neural Dendrites</button>
-        <button class="pill" data-skin="obsidian">8. Obsidian Midnight</button>
-        <button class="pill" data-skin="obsidian_classic">9. Obsidian Classic</button>
+        <button class="pill" data-skin="obsidian">8. Obsidian Graph</button>
       </div>
       <div id="layout-pills" class="pill-group" role="tablist" aria-label="Graph Layouts">
         <span class="pill-lbl">Layout</span>
@@ -818,7 +836,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 <aside id="recent-panel" class="recent-panel glass collapsed" aria-label="Recent sessions by date">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
     <div style="display:flex;align-items:center;gap:6px;">
-      <strong style="font-family:var(--font-display);font-size:13px;">🕒 Latest Sessions</strong>
+      <strong id="recent-panel-title" style="font-family:var(--font-display);font-size:13px;">🕒 Latest Sessions</strong>
       <span id="recent-count" class="flt-cnt">0</span>
     </div>
     <div style="display:flex;align-items:center;gap:4px;">
@@ -893,15 +911,23 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   <div id="tune-obsidian-sec" class="tune-sec">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-      <strong style="font-family:var(--font-display);font-size:12px;color:var(--accent-text);">🕸 Second Brain Forces</strong>
+      <strong style="font-family:var(--font-display);font-size:12px;color:var(--accent-text);">🕸 Obsidian Graph Settings</strong>
       <span id="tune-obs-badge" class="badge">Charcoal</span>
     </div>
     <div class="tune-row">
-      <div class="tune-row-head"><span>Obsidian Style</span></div>
-      <select id="tune-obs-style" class="tune-select" title="Choose Obsidian Second-Brain aesthetic preset">
-        <option value="charcoal">Obsidian Classic (Charcoal + Outer Halo)</option>
-        <option value="midnight">Midnight Sphere (Colored MOC Dandelions)</option>
-        <option value="project">Project Wing Palette</option>
+      <div class="tune-row-head"><span>Canvas Backdrop</span></div>
+      <select id="tune-obs-style" class="tune-select" title="Choose Obsidian dark canvas surface & gravity topology">
+        <option value="charcoal">Charcoal (#1e1e1e Classic + Halo)</option>
+        <option value="midnight">Midnight (#0d0f17 Round Sphere)</option>
+      </select>
+    </div>
+    <div class="tune-row">
+      <div class="tune-row-head"><span>Color &amp; Group By</span></div>
+      <select id="tune-obs-groupby" class="tune-select" title="Choose what node colors & Groups legend represent">
+        <option value="role">Memory Role (Hub / Session / Decision / Task…)</option>
+        <option value="project">Project Wing (MOC Bouquets)</option>
+        <option value="source">AI Client (Antigravity / Claude / Codex)</option>
+        <option value="status">Task &amp; Vault Status (Backlog / Clean / Partial)</option>
       </select>
     </div>
     <div class="tune-row">
@@ -935,22 +961,27 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   </div>
 </aside>
 
-<!-- Subtle Obsidian Top-Right Corner Trigger (Preset Switcher + Timelapse + Gear) -->
+<!-- Subtle Obsidian Top-Right Corner Trigger (Backdrop Switcher + Timelapse + Gear) -->
 <div id="obs-corner-bar" class="obs-corner-bar glass" aria-label="Obsidian graph quick controls">
-  <button class="obs-corner-btn" data-obs-preset="midnight" title="Midnight Sphere — Perceptually balanced Project MOC Dandelions">🌌 Midnight</button>
-  <button class="obs-corner-btn" data-obs-preset="charcoal" title="Obsidian Classic — Eye-comfortable Semantic Memory Groups on #1e1e1e Charcoal + Outer Halo">🌗 Classic</button>
-  <button class="obs-corner-btn" data-obs-preset="project" title="Obsidian Charcoal colored by Project Wing palette">🎨 Wings</button>
+  <button class="obs-corner-btn" data-obs-preset="charcoal" title="Obsidian Charcoal (#1e1e1e Classic matte canvas)">🌗 Charcoal</button>
+  <button class="obs-corner-btn" data-obs-preset="midnight" title="Obsidian Midnight (#0d0f17 spherical MOC canvas)">🌌 Midnight</button>
   <button id="btn-obs-timelapse-hud" class="obs-corner-btn" title="Play chronological graph timelapse">🪄</button>
-  <button id="btn-obs-gear-hud" class="obs-corner-btn" title="Open Obsidian force &amp; aesthetic settings (T)">⚙</button>
+  <button id="btn-obs-gear-hud" class="obs-corner-btn" title="Open Obsidian force &amp; physics sliders (T)">⚙</button>
 </div>
 
-<!-- Obsidian Semantic Color Groups Legend (Interactive Spotlight) -->
+<!-- Obsidian Semantic Color Groups Legend (Interactive Group-By + Spotlight + Visibility) -->
 <aside id="obs-legend" class="obs-legend glass" aria-label="Obsidian color groups legend">
   <div class="obs-legend-head">
-    <span class="obs-legend-title">Groups <span id="obs-legend-mode" class="badge">By Role</span></span>
-    <div style="display:flex;align-items:center;gap:4px;">
-      <button id="btn-obs-leg-clear" class="btn btn-sm" style="display:none;padding:1px 6px;font-size:10px;" title="Clear active group spotlight">All</button>
-      <button id="btn-obs-leg-toggle" class="btn btn-sm" style="padding:1px 6px;font-size:10px;" title="Collapse or expand color groups">▾</button>
+    <span class="obs-legend-title">Group</span>
+    <select id="obs-group-by" class="obs-group-select" title="Choose what node colors represent">
+      <option value="role">By Role</option>
+      <option value="project">By Project</option>
+      <option value="source">By AI Client</option>
+      <option value="status">By Status</option>
+    </select>
+    <div style="display:flex;align-items:center;gap:3px;margin-left:auto;">
+      <button id="btn-obs-leg-clear" class="btn btn-sm" style="display:none;padding:1px 5px;font-size:10px;" title="Clear active group spotlight">All</button>
+      <button id="btn-obs-leg-toggle" class="btn btn-sm" style="padding:1px 5px;font-size:10px;" title="Collapse or expand color groups">▾</button>
     </div>
   </div>
   <div id="obs-legend-list" class="obs-legend-list"></div>
@@ -1035,6 +1066,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const btnFilters = document.getElementById('btn-filters');
   const btnRecent = document.getElementById('btn-recent');
   const recentPanel = document.getElementById('recent-panel');
+  const recentPanelTitleEl = document.getElementById('recent-panel-title');
   const recentListEl = document.getElementById('recent-list');
   const recentCountEl = document.getElementById('recent-count');
   const recentScopeNoteEl = document.getElementById('recent-scope-note');
@@ -1071,6 +1103,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const tuneObsSec = document.getElementById('tune-obsidian-sec');
   const tuneObsBadge = document.getElementById('tune-obs-badge');
   const tuneObsStyleEl = document.getElementById('tune-obs-style');
+  const tuneObsGroupByEl = document.getElementById('tune-obs-groupby');
   const tuneObsCenterEl = document.getElementById('tune-obs-center');
   const tuneObsRepelEl = document.getElementById('tune-obs-repel');
   const tuneObsDistEl = document.getElementById('tune-obs-dist');
@@ -1085,7 +1118,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const btnObsTimelapseHud = document.getElementById('btn-obs-timelapse-hud');
   const btnObsGearHud = document.getElementById('btn-obs-gear-hud');
   const obsLegendEl = document.getElementById('obs-legend');
-  const obsLegendModeEl = document.getElementById('obs-legend-mode');
+  const obsGroupByEl = document.getElementById('obs-group-by');
   const obsLegendListEl = document.getElementById('obs-legend-list');
   const btnObsLegClear = document.getElementById('btn-obs-leg-clear');
   const btnObsLegToggle = document.getElementById('btn-obs-leg-toggle');
@@ -1125,6 +1158,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   let moveMode = false; // Interactive arrange / cluster-drag mode
   let openItemsOnly = false;
   let recentOpen = false;
+  let recentOpenedByBacklog = false;
   let recentNewestFirst = true;
   let dockCollapsed = false;
   let tuneOpen = false;
@@ -1139,16 +1173,18 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     order: 'chrono',
     geometry: 'balanced',
     seed: 0,
-    obsStyle: 'midnight',
+    obsStyle: 'charcoal',
+    obsGroupBy: 'role',
     obsCenter: 1.0,
     obsRepel: 1.0,
     obsDist: 1.0,
-    obsOrphans: false,
+    obsOrphans: true,
     obsAtomic: false,
   });
   const VALID_TUNE_ORDERS = new Set(['chrono', 'latest', 'weight', 'source', 'kind', 'shuffle']);
   const VALID_TUNE_GEOMS = new Set(['balanced', 'spiral', 'compact']);
-  const VALID_OBS_STYLES = new Set(['charcoal', 'midnight', 'project']);
+  const VALID_OBS_STYLES = new Set(['charcoal', 'midnight']);
+  const VALID_OBS_GROUPBY = new Set(['role', 'project', 'source', 'status']);
   const tuneState = { ...DEFAULT_TUNE };
 
   // Camera state (preserved across skin switches!)
@@ -1583,19 +1619,24 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     BY_ID = new Map(NODES.map(n => [n.id, n]));
 
-    // Annotate summary decision parent sessions & open-item session index
+    // Annotate summary decision parent sessions & open-task index
     WING_OPEN_SESSIONS = new Map();
     let totalOpenSessions = 0;
+    let totalOpenTasks = 0;
     NODES.forEach(n => {
       if (n.kind === 'session' && hasOpenItems(n)) {
         totalOpenSessions++;
+        totalOpenTasks += n.open_items.length;
         const list = WING_OPEN_SESSIONS.get(n.wing) || [];
         list.push(n);
         WING_OPEN_SESSIONS.set(n.wing, list);
       }
     });
     if (openItemsCountEl) {
-      openItemsCountEl.textContent = String(totalOpenSessions);
+      openItemsCountEl.textContent = String(totalOpenTasks);
+    }
+    if (btnOpenItems) {
+      btnOpenItems.title = `${totalOpenTasks} unfinished tasks across ${totalOpenSessions} sessions — click to filter graph & open readable task backlog`;
     }
 
     EDGES.forEach(e => {
@@ -1854,13 +1895,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const list = WING_OPEN_SESSIONS.get(n.wing) || [];
         const anyVis = list.some(s =>
           (filterState.sources.size === 0 || filterState.sources.has(s.source)) &&
-          (filterState.statuses.has(s.ui_status) || (s.is_partial && filterState.statuses.has('partial'))) &&
+          (filterState.statuses.has(s.ui_status) || (psIsPartialOk(s))) &&
           (!timelineCutoff || !s.date || s.date <= timelineCutoff)
         );
         if (!anyVis) return false;
-      } else if (n.kind === 'decision' && n.origin === 'summary' && n._parentSessionId) {
-        const ps = BY_ID.get(n._parentSessionId);
-        if (!ps || !hasOpenItems(ps)) return false;
       } else {
         return false;
       }
@@ -3711,10 +3749,52 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     OBSIDIAN_CLASSIC_ROLE_GROUPS.map(g => [g.key, g.color])
   );
 
+  const OBSIDIAN_SOURCE_GROUPS = [
+    { key: 'src:antigravity', label: 'Antigravity', color: '#7aa2f7', sources: ['antigravity', 'antigravity-ide', 'antigravity-cli'] },
+    { key: 'src:claude', label: 'Claude Code', color: '#fab387', sources: ['claude'] },
+    { key: 'src:codex', label: 'OpenAI Codex', color: '#8bd5ca', sources: ['codex'] },
+    { key: 'src:shared', label: 'Hub / Shared KG', color: '#94a3b8', sources: [] },
+  ];
+  const OBSIDIAN_SOURCE_COLOR_BY_KEY = Object.fromEntries(OBSIDIAN_SOURCE_GROUPS.map(g => [g.key, g.color]));
+
+  const OBSIDIAN_STATUS_GROUPS = [
+    { key: 'st:backlog', label: 'Open Task / Backlog', color: '#f6c177' },
+    { key: 'st:clean', label: 'Completed / Indexed', color: '#8bd5ca' },
+    { key: 'st:partial', label: 'Partial / FTS', color: '#cba6f7' },
+    { key: 'st:needs_export', label: 'Needs Export', color: '#f28b82' },
+    { key: 'st:context', label: 'Hub / Entity / Tag', color: '#8c97b3' },
+  ];
+  const OBSIDIAN_STATUS_COLOR_BY_KEY = Object.fromEntries(OBSIDIAN_STATUS_GROUPS.map(g => [g.key, g.color]));
+
+  function psIsPartialOk(s) {
+    return Boolean(s && s.is_partial && filterState.statuses.has('partial'));
+  }
+
+  function normalizeObsSourceGroup(src) {
+    const s = String(src || '').toLowerCase();
+    if (s.startsWith('antigravity')) return 'src:antigravity';
+    if (s === 'claude') return 'src:claude';
+    if (s === 'codex') return 'src:codex';
+    return 'src:shared';
+  }
+
+  function obsidianNodeStatusGroup(n) {
+    if (n.kind === 'task') return 'st:backlog';
+    if (n.kind === 'outcome' || n.kind === 'decision' || n.kind === 'handoff') return 'st:clean';
+    if (n.kind === 'session') {
+      if (n.status === 'needs_export' || n.ui_status === 'needs_export') return 'st:needs_export';
+      if (n.is_partial) return 'st:partial';
+      if (hasOpenItems(n)) return 'st:backlog';
+      return 'st:clean';
+    }
+    return 'st:context';
+  }
+
   function obsidianNodeGroupKey(n) {
-    const style = tuneState.obsStyle || 'midnight';
+    const groupBy = tuneState.obsGroupBy || 'role';
+    const style = tuneState.obsStyle || 'charcoal';
     const deg = n._simDeg !== undefined ? n._simDeg : (ADJ.get(n.id) || []).length;
-    if (style === 'charcoal') {
+    if (groupBy === 'role') {
       if (n.kind === 'wing') return 'role:hub';
       if (n.kind === 'session') return isObsidianOrphanNode(n) ? 'role:tag' : 'role:session';
       if (n.kind === 'decision' || n.kind === 'handoff') return 'role:decision';
@@ -3723,6 +3803,14 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (n.kind === 'entity') return 'role:entity';
       return 'role:tag';
     }
+    if (groupBy === 'source') {
+      if (n.kind === 'wing' || n.kind === 'entity' || !n.source) return 'src:shared';
+      return normalizeObsSourceGroup(n.source);
+    }
+    if (groupBy === 'status') {
+      return obsidianNodeStatusGroup(n);
+    }
+    // groupBy === 'project'
     if (style === 'midnight' && (n.kind === 'wing' || (n.kind === 'session' && deg >= 10))) {
       return 'moc:hub';
     }
@@ -3730,12 +3818,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function obsidianWingBouquetColor(wingName) {
-    const style = tuneState.obsStyle || 'midnight';
-    const wm = WING_META.get(wingName);
-    if (style === 'project') {
-      return (wm && wm.color) || '#7aa2f7';
-    }
     const rankMap = obsidianSim && obsidianSim.wingRank;
+    const wm = WING_META.get(wingName);
     const wRank = (rankMap && rankMap.has(wingName))
       ? rankMap.get(wingName)
       : (wm && typeof wm.idx === 'number' ? wm.idx : 0);
@@ -3743,31 +3827,35 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function obsidianNodeColor(n) {
-    const style = tuneState.obsStyle || 'midnight';
+    const groupBy = tuneState.obsGroupBy || 'role';
+    const style = tuneState.obsStyle || 'charcoal';
     const deg = n._simDeg !== undefined ? n._simDeg : (ADJ.get(n.id) || []).length;
-    if (style === 'project') {
-      return n.hue || '#7aa2f7';
-    }
-    const rankMap = obsidianSim && obsidianSim.wingRank;
-    const wm = WING_META.get(n.wing);
-    const wRank = (rankMap && rankMap.has(n.wing))
-      ? rankMap.get(n.wing)
-      : (wm && typeof wm.idx === 'number' ? wm.idx : (n.idx || 0));
 
-    if (style === 'midnight') {
-      if (obsidianSim && obsidianSim.apexNodeIds && obsidianSim.apexNodeIds.has(n.id)) {
-        return MIDNIGHT_APEX_COLOR;
-      }
-      if (n.kind === 'wing' || (n.kind === 'session' && deg >= 10)) {
-        return MIDNIGHT_HUB_COLOR;
-      }
-      if (wRank === 1 && n.kind === 'entity') {
-        return '#f28b82';
+    if (groupBy === 'project') {
+      const rankMap = obsidianSim && obsidianSim.wingRank;
+      const wm = WING_META.get(n.wing);
+      const wRank = (rankMap && rankMap.has(n.wing))
+        ? rankMap.get(n.wing)
+        : (wm && typeof wm.idx === 'number' ? wm.idx : (n.idx || 0));
+      if (style === 'midnight') {
+        if (obsidianSim && obsidianSim.apexNodeIds && obsidianSim.apexNodeIds.has(n.id)) return MIDNIGHT_APEX_COLOR;
+        if (n.kind === 'wing' || (n.kind === 'session' && deg >= 10)) return MIDNIGHT_HUB_COLOR;
+        if (wRank === 1 && n.kind === 'entity') return '#f28b82';
       }
       return MIDNIGHT_RANK_PALETTE[wRank % MIDNIGHT_RANK_PALETTE.length];
     }
 
-    // Obsidian Classic (#1e1e1e): 100% deterministic, eye-comfortable Semantic Role Palette (zero random % confetti)
+    if (groupBy === 'source') {
+      const sk = obsidianNodeGroupKey(n);
+      return OBSIDIAN_SOURCE_COLOR_BY_KEY[sk] || '#94a3b8';
+    }
+
+    if (groupBy === 'status') {
+      const stk = obsidianNodeGroupKey(n);
+      return OBSIDIAN_STATUS_COLOR_BY_KEY[stk] || '#8c97b3';
+    }
+
+    // groupBy === 'role' (100% deterministic, eye-comfortable Semantic Role Palette on both Charcoal & Midnight)
     if (isObsidianOrphanNode(n)) {
       return n.kind === 'session' ? '#d29191' : '#a6b1cc';
     }
@@ -4442,7 +4530,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         ctx.arc(n.px, n.py, arcR, -Math.PI * 0.88, -Math.PI * 0.12);
         ctx.stroke();
         ctx.setLineDash([]);
-        if (labelMode !== 'off' && (zoom > 0.75 || openItemsOnly || isHov || isSel)) {
+        if (labelMode !== 'off' && (zoom > 0.95 || isHov || isSel)) {
           const bx = n.px + (r + 3.5) * 0.72;
           const by = n.py - (r + 3.5) * 0.72;
           const cntTxt = String(n.open_items.length);
@@ -5400,8 +5488,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (obsLegendEl) {
       obsLegendEl.classList.toggle('visible', isObs);
       obsLegendEl.classList.toggle('collapsed', obsLegendCollapsed);
-      const leftPanelOpen = (!filtersPanel.classList.contains('collapsed')) || (!recentPanel.classList.contains('collapsed'));
-      obsLegendEl.classList.toggle('shifted', leftPanelOpen);
+      const recentVis = !recentPanel.classList.contains('collapsed');
+      const fltVis = !filtersPanel.classList.contains('collapsed');
+      obsLegendEl.classList.toggle('shifted', fltVis && !recentVis);
+      obsLegendEl.classList.toggle('shifted-wide', recentVis);
     }
     if (!isObs) {
       obsHoverGroup = null;
@@ -5426,6 +5516,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (gKey && gKey.startsWith('wing:')) {
       return filterState.wings.has(gKey.slice(5));
     }
+    if (gKey && gKey.startsWith('src:')) {
+      const sg = OBSIDIAN_SOURCE_GROUPS.find(g => g.key === gKey);
+      if (!sg || !sg.sources.length) return true;
+      return sg.sources.some(s => filterState.sources.has(s));
+    }
     if (gKey === 'moc:hub') {
       return filterState.kinds.has('wing') || filterState.kinds.has('session');
     }
@@ -5445,6 +5540,27 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       buildFilterUI();
       syncEntitiesBtn();
       computeLayoutTargets(false);
+      if (recentOpen) renderRecentPanel();
+      scheduleSaveState();
+      return;
+    }
+    if (gKey && gKey.startsWith('src:')) {
+      const sg = OBSIDIAN_SOURCE_GROUPS.find(g => g.key === gKey);
+      if (!sg || !sg.sources.length) return;
+      const currentlyOn = sg.sources.some(s => filterState.sources.has(s));
+      sg.sources.forEach(s => {
+        if (currentlyOn) filterState.sources.delete(s);
+        else filterState.sources.add(s);
+      });
+      if (filterState.sources.size === 0) {
+        (RAW.sources || ['antigravity', 'antigravity-ide', 'antigravity-cli', 'codex', 'claude']).forEach(s => filterState.sources.add(s));
+      } else if (currentlyOn && obsPinnedGroup === gKey) {
+        obsPinnedGroup = null;
+      }
+      obsLegendSig = '';
+      buildFilterUI();
+      computeLayoutTargets(false);
+      fitVisibleCamera();
       if (recentOpen) renderRecentPanel();
       scheduleSaveState();
       return;
@@ -5473,11 +5589,16 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (obsLegendEl.classList.contains('visible')) obsLegendEl.classList.remove('visible');
       return;
     }
-    const leftPanelOpen = (!filtersPanel.classList.contains('collapsed')) || (!recentPanel.classList.contains('collapsed'));
-    obsLegendEl.classList.toggle('shifted', leftPanelOpen);
+    const recentVis = !recentPanel.classList.contains('collapsed');
+    const fltVis = !filtersPanel.classList.contains('collapsed');
+    obsLegendEl.classList.toggle('shifted', fltVis && !recentVis);
+    obsLegendEl.classList.toggle('shifted-wide', recentVis);
     obsLegendEl.classList.add('visible');
 
-    const style = tuneState.obsStyle || 'midnight';
+    const style = tuneState.obsStyle || 'charcoal';
+    const groupBy = tuneState.obsGroupBy || 'role';
+    if (obsGroupByEl && obsGroupByEl.value !== groupBy) obsGroupByEl.value = groupBy;
+
     const counts = new Map();
     for (let i = 0; i < visNodes.length; i++) {
       const gk = obsidianNodeGroupKey(visNodes[i]);
@@ -5485,16 +5606,28 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     let groups = [];
-    if (style === 'charcoal') {
-      if (obsLegendModeEl) obsLegendModeEl.textContent = 'By Role';
+    if (groupBy === 'role') {
       groups = OBSIDIAN_CLASSIC_ROLE_GROUPS.map(g => ({
         ...g,
         count: counts.get(g.key) || 0,
         visible: isObsGroupVisible(g.key),
         canToggle: true,
       }));
+    } else if (groupBy === 'source') {
+      groups = OBSIDIAN_SOURCE_GROUPS.map(g => ({
+        ...g,
+        count: counts.get(g.key) || 0,
+        visible: isObsGroupVisible(g.key),
+        canToggle: g.sources.length > 0,
+      })).filter(g => g.count > 0 || !g.visible);
+    } else if (groupBy === 'status') {
+      groups = OBSIDIAN_STATUS_GROUPS.map(g => ({
+        ...g,
+        count: counts.get(g.key) || 0,
+        visible: true,
+        canToggle: false,
+      })).filter(g => g.count > 0);
     } else {
-      if (obsLegendModeEl) obsLegendModeEl.textContent = style === 'midnight' ? 'MOC Bouquets' : 'By Project';
       if (style === 'midnight' && (counts.get('moc:hub') || 0) > 0) {
         groups.push({ key: 'moc:hub', label: 'MOC Hub', color: MIDNIGHT_HUB_COLOR, count: counts.get('moc:hub') || 0, visible: true, canToggle: false });
       }
@@ -5528,7 +5661,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       btnObsLegClear.style.display = obsPinnedGroup ? 'inline-flex' : 'none';
     }
 
-    const sig = style + '|' + (obsPinnedGroup || '') + '|' + groups.map(g => `${g.key}:${g.count}:${g.visible ? 1 : 0}:${g.color}`).join(',');
+    const sig = style + '|' + groupBy + '|' + (obsPinnedGroup || '') + '|' + groups.map(g => `${g.key}:${g.count}:${g.visible ? 1 : 0}:${g.color}`).join(',');
     if (sig === obsLegendSig) return;
     obsLegendSig = sig;
 
@@ -5568,25 +5701,23 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   function applySkin(nextSkin, opts) {
     if (!VALID_SKINS_SET.has(nextSkin)) return;
     const prevSkin = skin;
-    skin = nextSkin;
-    if (skin === 'obsidian_classic' && (opts && opts.syncPreset !== false)) {
-      if (tuneState.obsStyle !== 'charcoal') {
+    // Normalize legacy obsidian_classic alias cleanly into unified 'obsidian' skin
+    if (nextSkin === 'obsidian_classic') {
+      skin = 'obsidian';
+      if (!opts || opts.syncPreset !== false) {
         tuneState.obsStyle = 'charcoal';
+        tuneState.obsGroupBy = 'role';
         tuneState.obsOrphans = true;
         obsidianSimForceFresh = true;
       }
-    } else if (skin === 'obsidian' && (opts && opts.fromSkinPill)) {
-      if (tuneState.obsStyle !== 'midnight') {
-        tuneState.obsStyle = 'midnight';
-        tuneState.obsOrphans = false;
-        obsidianSimForceFresh = true;
-      }
+    } else {
+      skin = nextSkin;
     }
     obsPinnedGroup = null;
     obsHoverGroup = null;
     obsLegendSig = '';
     document.body.setAttribute('data-skin', skin);
-    document.body.setAttribute('data-obs-style', tuneState.obsStyle || 'midnight');
+    document.body.setAttribute('data-obs-style', tuneState.obsStyle || 'charcoal');
     document.querySelectorAll('#skin-pills .pill').forEach(b => b.classList.toggle('active', b.dataset.skin === skin));
     if (prevSkin !== skin) syncTuneUI();
     else syncObsCornerBar();
@@ -5734,11 +5865,21 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       btnOpenItems.classList.toggle('active', openItemsOnly);
       btnOpenItems.setAttribute('aria-pressed', openItemsOnly ? 'true' : 'false');
     }
+    obsLegendSig = '';
     if (!(opts && opts.skipFit)) {
       computeLayoutTargets(false);
       fitVisibleCamera();
+      // Auto-open the readable Open Tasks Backlog drawer on user click so tasks are immediately understandable!
+      if (openItemsOnly && !recentOpen) {
+        recentOpenedByBacklog = true;
+        toggleRecent(true);
+      } else if (!openItemsOnly && recentOpen && recentOpenedByBacklog) {
+        recentOpenedByBacklog = false;
+        toggleRecent(false);
+      }
     }
     if (recentOpen) renderRecentPanel();
+    syncObsCornerBar();
     if (!isBooting && !(opts && opts.skipSave)) scheduleSaveState();
   }
 
@@ -5969,7 +6110,15 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (typeof st.geometry === 'string' && VALID_TUNE_GEOMS.has(st.geometry)) tuneState.geometry = st.geometry;
         if (Number.isFinite(Number(st.seed)) && Number(st.seed) >= 0) tuneState.seed = Math.floor(Number(st.seed)) % 999;
         if (st.obsEngineV2 === 2) {
-          if (typeof st.obsStyle === 'string' && VALID_OBS_STYLES.has(st.obsStyle)) tuneState.obsStyle = st.obsStyle;
+          if (st.obsStyle === 'project') {
+            tuneState.obsStyle = 'charcoal';
+            tuneState.obsGroupBy = 'project';
+          } else if (typeof st.obsStyle === 'string' && VALID_OBS_STYLES.has(st.obsStyle)) {
+            tuneState.obsStyle = st.obsStyle;
+          }
+          if (typeof st.obsGroupBy === 'string' && VALID_OBS_GROUPBY.has(st.obsGroupBy)) {
+            tuneState.obsGroupBy = st.obsGroupBy;
+          }
           if (typeof st.obsOrphans === 'boolean') tuneState.obsOrphans = st.obsOrphans;
         }
         if (Number.isFinite(Number(st.obsCenter))) tuneState.obsCenter = Math.max(0.25, Math.min(2.2, Number(st.obsCenter)));
@@ -6528,13 +6677,23 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   function renderRecentPanel() {
     if (!recentListEl) return;
     const sessions = getSortedVisibleSessions(recentNewestFirst);
-    if (recentCountEl) recentCountEl.textContent = `${sessions.length} session${sessions.length === 1 ? '' : 's'}`;
+    const openTaskTotal = sessions.reduce((acc, s) => acc + (hasOpenItems(s) ? s.open_items.length : 0), 0);
+    if (recentPanelTitleEl) {
+      recentPanelTitleEl.textContent = openItemsOnly ? '📋 Open Tasks Backlog' : '🕒 Latest Sessions';
+    }
+    if (recentCountEl) {
+      recentCountEl.textContent = openItemsOnly
+        ? `${openTaskTotal} task${openTaskTotal === 1 ? '' : 's'} · ${sessions.length}s`
+        : `${sessions.length} session${sessions.length === 1 ? '' : 's'}`;
+    }
 
     const allWings = (RAW.wings || []).map(w => w.wing);
     const isAllProj = allWings.length === 0 || allWings.every(w => filterState.wings.has(w));
     const scopeProj = isAllProj ? `All ${allWings.length} projects` : Array.from(filterState.wings).join(', ');
     if (recentScopeNoteEl) {
-      recentScopeNoteEl.textContent = `Scope: ${scopeProj}${openItemsOnly ? ' · Open Items only' : ''}`;
+      recentScopeNoteEl.textContent = openItemsOnly
+        ? `Unfinished tasks across ${scopeProj} — click any card to inspect or copy brief`
+        : `Scope: ${scopeProj}`;
     }
 
     if (!sessions.length) {
@@ -6576,6 +6735,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const openCnt = hasOpenItems(s) ? s.open_items.length : 0;
         const cleanSum = s.summary ? String(s.summary).replace(/\s+/g, ' ').trim() : '';
         const snip = cleanSum.length > 92 ? cleanSum.slice(0, 91) + '…' : cleanSum;
+        const taskListHtml = (openItemsOnly && openCnt > 0)
+          ? `<div class="rec-open-tasks">${s.open_items.map(item => `<div class="rec-open-task-item" dir="auto">• ${escHtml(String(item))}</div>`).join('')}</div>`
+          : (snip ? `<div class="rec-snippet" dir="auto">${escHtml(snip)}</div>` : '');
         html.push(`<div class="rec-card ${isSel ? 'active' : ''}" data-rec-id="${escHtml(s.id)}">
           <div class="rec-card-top">
             <div class="rec-title-wrap">
@@ -6590,11 +6752,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
               <span class="sd-wing-pill">${escHtml(s.wing || '')}</span>
               ${s.source ? `<span>${escHtml(s.source)}</span>` : ''}
               <span>${s.turn_count || 0}t</span>
-              ${openCnt > 0 ? `<span class="open-cnt-badge">${openCnt} open</span>` : ''}
+              ${openCnt > 0 ? `<span class="open-cnt-badge">${openCnt} task${openCnt === 1 ? '' : 's'}</span>` : ''}
             </div>
             <button class="btn btn-sm" data-rec-brief="${escHtml(s.id)}" title="Copy continuation brief" style="padding:1px 6px;font-size:10px;">📋 Brief</button>
           </div>
-          ${snip ? `<div class="rec-snippet" dir="auto">${escHtml(snip)}</div>` : ''}
+          ${taskListHtml}
         </div>`);
       });
     });
@@ -6662,8 +6824,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (isOpen && recentOpen) toggleRecent(false);
   });
 
-  if (btnRecent) btnRecent.addEventListener('click', () => toggleRecent());
-  if (btnRecentClose) btnRecentClose.addEventListener('click', () => toggleRecent(false));
+  if (btnRecent) btnRecent.addEventListener('click', () => { recentOpenedByBacklog = false; toggleRecent(); });
+  if (btnRecentClose) btnRecentClose.addEventListener('click', () => { recentOpenedByBacklog = false; toggleRecent(false); });
   if (btnJumpLatest) btnJumpLatest.addEventListener('click', () => jumpToLatestSession());
   if (btnRecentSort) {
     btnRecentSort.addEventListener('click', () => {
@@ -6714,6 +6876,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       tuneState.geometry !== DEFAULT_TUNE.geometry ||
       tuneState.seed !== DEFAULT_TUNE.seed ||
       tuneState.obsStyle !== DEFAULT_TUNE.obsStyle ||
+      tuneState.obsGroupBy !== DEFAULT_TUNE.obsGroupBy ||
       Math.abs(tuneState.obsCenter - DEFAULT_TUNE.obsCenter) > 0.01 ||
       Math.abs(tuneState.obsRepel - DEFAULT_TUNE.obsRepel) > 0.01 ||
       Math.abs(tuneState.obsDist - DEFAULT_TUNE.obsDist) > 0.01 ||
@@ -6736,8 +6899,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (tuneSizeVal) tuneSizeVal.textContent = `${tuneState.size.toFixed(2)}×`;
     if (tuneGlowVal) tuneGlowVal.textContent = `${tuneState.glow.toFixed(2)}×`;
     if (tuneEdgesVal) tuneEdgesVal.textContent = `${tuneState.edges.toFixed(2)}×`;
-    if (tuneObsStyleEl) tuneObsStyleEl.value = tuneState.obsStyle || 'midnight';
-    if (tuneObsBadge) tuneObsBadge.textContent = tuneState.obsStyle === 'midnight' ? 'Midnight' : (tuneState.obsStyle === 'project' ? 'Wings' : 'Charcoal');
+    if (tuneObsStyleEl) tuneObsStyleEl.value = tuneState.obsStyle || 'charcoal';
+    if (tuneObsGroupByEl) tuneObsGroupByEl.value = tuneState.obsGroupBy || 'role';
+    if (obsGroupByEl) obsGroupByEl.value = tuneState.obsGroupBy || 'role';
+    if (tuneObsBadge) tuneObsBadge.textContent = tuneState.obsStyle === 'midnight' ? 'Midnight' : 'Charcoal';
     if (tuneObsCenterEl) tuneObsCenterEl.value = String(tuneState.obsCenter);
     if (tuneObsRepelEl) tuneObsRepelEl.value = String(tuneState.obsRepel);
     if (tuneObsDistEl) tuneObsDistEl.value = String(tuneState.obsDist);
@@ -6794,11 +6959,20 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (patch.obsStyle !== tuneState.obsStyle) {
         tuneState.obsStyle = patch.obsStyle;
         if (patch.obsOrphans === undefined) {
-          tuneState.obsOrphans = patch.obsStyle === 'charcoal' || patch.obsStyle === 'project';
+          tuneState.obsOrphans = patch.obsStyle === 'charcoal';
         }
+        obsLegendSig = '';
         obsidianSimForceFresh = true;
         needsLayout = true;
         needsFit = true;
+      }
+    }
+    if (patch.obsGroupBy !== undefined && VALID_OBS_GROUPBY.has(patch.obsGroupBy)) {
+      if (patch.obsGroupBy !== tuneState.obsGroupBy) {
+        tuneState.obsGroupBy = patch.obsGroupBy;
+        obsPinnedGroup = null;
+        obsHoverGroup = null;
+        obsLegendSig = '';
       }
     }
     if (patch.obsCenter !== undefined && Number.isFinite(Number(patch.obsCenter))) {
@@ -6875,11 +7049,19 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   if (tuneEdgesEl) tuneEdgesEl.addEventListener('input', () => setTune({ edges: parseFloat(tuneEdgesEl.value) }));
   if (tuneObsStyleEl) {
     tuneObsStyleEl.addEventListener('change', () => {
-      const nextPreset = tuneObsStyleEl.value;
-      const targetSkin = nextPreset === 'charcoal' ? 'obsidian_classic' : (nextPreset === 'midnight' ? 'obsidian' : (isObsidianSkin() ? skin : 'obsidian_classic'));
-      if (skin !== targetSkin) applySkin(targetSkin, { skipSave: true, syncPreset: false });
+      if (!isObsidianSkin()) applySkin('obsidian', { skipSave: true });
       if (layout !== 'dandelion') applyLayout('dandelion', { skipSave: true, skipFit: true });
-      setTune({ obsStyle: nextPreset });
+      setTune({ obsStyle: tuneObsStyleEl.value });
+    });
+  }
+  if (tuneObsGroupByEl) {
+    tuneObsGroupByEl.addEventListener('change', () => {
+      setTune({ obsGroupBy: tuneObsGroupByEl.value });
+    });
+  }
+  if (obsGroupByEl) {
+    obsGroupByEl.addEventListener('change', () => {
+      setTune({ obsGroupBy: obsGroupByEl.value });
     });
   }
   if (tuneObsCenterEl) tuneObsCenterEl.addEventListener('input', () => setTune({ obsCenter: parseFloat(tuneObsCenterEl.value) }));
@@ -6896,8 +7078,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   obsPresetBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       const next = btn.dataset.obsPreset;
-      const targetSkin = next === 'charcoal' ? 'obsidian_classic' : (next === 'midnight' ? 'obsidian' : (isObsidianSkin() ? skin : 'obsidian_classic'));
-      if (skin !== targetSkin) applySkin(targetSkin, { skipSave: true, syncPreset: false });
+      if (!isObsidianSkin()) applySkin('obsidian', { skipSave: true });
       if (layout !== 'dandelion') applyLayout('dandelion', { skipSave: true, skipFit: true });
       setTune({ obsStyle: next });
     });
