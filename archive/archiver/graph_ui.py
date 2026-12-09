@@ -139,24 +139,30 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   [data-skin="obsidian"],
   [data-skin="obsidian_classic"] {
-    --bg-base: #1e1e1e;
-    --glass-bg: rgba(30, 31, 38, 0.88);
-    --glass-strong: rgba(24, 25, 31, 0.96);
-    --accent: #7aa2f7;
-    --accent-soft: rgba(122, 162, 247, 0.16);
-    --accent-text: #dbeafe;
-    --glass-border: rgba(148, 163, 184, 0.20);
-    --glass-border-hi: rgba(122, 162, 247, 0.55);
+    --bg-base: #1b1c20;
+    --glass-bg: rgba(28, 29, 34, 0.92);
+    --glass-strong: rgba(22, 23, 27, 0.98);
+    --accent: #8b7cf6;
+    --accent-soft: rgba(139, 124, 246, 0.17);
+    --accent-text: #ede9fe;
+    --glass-border: rgba(255, 255, 255, 0.13);
+    --glass-border-hi: rgba(139, 124, 246, 0.55);
   }
   [data-skin="obsidian"][data-obs-style="midnight"],
   [data-skin="obsidian_classic"][data-obs-style="midnight"] {
-    --bg-base: #0d0f17;
-    --glass-bg: rgba(15, 18, 28, 0.88);
-    --glass-strong: rgba(12, 14, 22, 0.96);
+    --bg-base: #080a11;
+    --glass-bg: rgba(12, 14, 22, 0.92);
+    --glass-strong: rgba(9, 11, 18, 0.98);
+    --accent: #7aa2f7;
+    --accent-soft: rgba(122, 162, 247, 0.16);
+    --accent-text: #dbeafe;
+    --glass-border-hi: rgba(122, 162, 247, 0.55);
   }
   [data-skin="obsidian"][data-obs-style="project"],
   [data-skin="obsidian_classic"][data-obs-style="project"] {
-    --bg-base: #16171d;
+    --bg-base: #14151b;
+    --glass-bg: rgba(22, 24, 31, 0.92);
+    --glass-strong: rgba(17, 18, 24, 0.98);
   }
 
   * { box-sizing: border-box; }
@@ -184,17 +190,21 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     box-shadow: 0 12px 36px rgba(0, 0, 0, 0.42);
   }
 
-  /* Top Floating HUD */
+  /* Top Floating HUD (strictly above all side drawers, corner bars & pill dock) */
   .top-hud {
-    position: fixed; top: 12px; left: 12px; right: 12px; z-index: 30;
+    position: fixed; top: 12px; left: 12px; right: 12px; z-index: 500;
     display: flex; flex-direction: column; gap: 8px; pointer-events: none;
   }
   .hud-row {
+    position: relative;
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
     pointer-events: auto;
   }
+  .hud-row-main { z-index: 30; }
+  .hud-row-dock { z-index: 5; }
   .hud-bar {
-    display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+    position: relative; z-index: 30;
+    display: flex; align-items: center; gap: 5px; flex-wrap: nowrap;
     padding: 6px 10px; border-radius: var(--radius); width: 100%;
   }
   .hud-left, .hud-right {
@@ -206,9 +216,18 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     position: absolute; top: calc(100% + 7px); left: 0; z-index: 9200;
     min-width: 215px; max-height: 420px; overflow-y: auto;
     border-radius: 11px; padding: 6px;
-    background: var(--glass-strong); border: 1px solid var(--glass-border-hi);
-    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.68);
+    background: var(--glass-strong);
+    background-color: rgba(11, 15, 27, 0.985);
+    border: 1px solid var(--glass-border-hi);
+    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.82);
     display: none; flex-direction: column; gap: 3px;
+  }
+  [data-skin="obsidian"] .hud-pop,
+  [data-skin="obsidian_classic"] .hud-pop {
+    background-color: rgba(24, 25, 30, 0.985);
+  }
+  [data-skin="astrolabe"] .hud-pop {
+    background-color: rgba(18, 15, 12, 0.985);
   }
   .hud-pop.hud-pop-right { left: auto; right: 0; min-width: 256px; }
   .hud-pop.open { display: flex; }
@@ -274,7 +293,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   .search-wrap {
     position: relative; display: flex; align-items: center; gap: 4px;
-    flex: 1 1 240px; max-width: 440px; min-width: 180px;
+    flex: 1 1 200px; max-width: 340px; min-width: 155px;
     background: rgba(2, 6, 16, 0.55); border: 1px solid var(--glass-border);
     border-radius: 9px; padding: 2px 6px;
     transition: border-color 0.16s ease;
@@ -367,7 +386,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .btn-sm { padding: 3px 7px; font-size: 11px; border-radius: 6px; }
 
+  .btn.is-muted-toggle {
+    opacity: 0.58; border-style: dashed; color: var(--text-muted);
+  }
   .pill-dock {
+    position: relative; z-index: 5;
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     padding: 5px 8px; border-radius: 10px;
   }
@@ -412,14 +435,14 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   /* Left Collapsible Filters & Recent Sessions Panels */
   .filters-panel, .recent-panel {
-    position: fixed; top: var(--hud-top); left: 12px; bottom: var(--hud-bottom); width: 274px; z-index: 25;
+    position: fixed; top: var(--hud-top); left: 12px; bottom: var(--hud-bottom); width: 274px; z-index: 40;
     border-radius: var(--radius); padding: 12px; overflow-y: auto;
     display: flex; flex-direction: column; gap: 14px;
     transform: translateX(0); opacity: 1;
     transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
   }
   .recent-panel {
-    width: 348px; max-width: calc(100vw - 24px); z-index: 26; gap: 10px; padding: 11px;
+    width: 348px; max-width: calc(100vw - 24px); z-index: 46; gap: 10px; padding: 11px;
     background: var(--glass-strong);
   }
   .filters-panel.collapsed, .recent-panel.collapsed {
@@ -491,7 +514,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* Right Slide-Over Inspector (RTL-friendly) */
   .inspector {
     position: fixed; top: var(--hud-top); right: 12px; bottom: var(--hud-bottom); width: 410px; max-width: calc(100vw - 24px);
-    z-index: 28; border-radius: var(--radius); display: flex; flex-direction: column;
+    z-index: 48; border-radius: var(--radius); display: flex; flex-direction: column;
     overflow: hidden; background: var(--glass-strong);
     transform: translateX(0); opacity: 1;
     transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
@@ -504,7 +527,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   .tune-panel {
     position: fixed; top: var(--hud-top); right: 12px; width: 312px;
     max-width: calc(100vw - 24px); max-height: calc(100vh - var(--hud-top) - var(--hud-bottom));
-    z-index: 32; border-radius: var(--radius); padding: 12px 13px;
+    z-index: 52; border-radius: var(--radius); padding: 12px 13px;
     overflow-y: auto; background: var(--glass-strong);
     border: 1px solid var(--glass-border-hi);
     display: flex; flex-direction: column; gap: 11px;
@@ -547,7 +570,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .tune-check input { accent-color: var(--accent); cursor: pointer; margin: 0; }
   .obs-corner-bar {
-    position: fixed; top: var(--hud-top); right: 12px; z-index: 28;
+    position: fixed; top: var(--hud-top); right: 12px; z-index: 44;
     display: none; align-items: center; gap: 5px;
     padding: 4px 6px; border-radius: 10px;
   }
@@ -564,7 +587,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   /* Obsidian Semantic Color Groups Legend (Bottom-Left) */
   .obs-legend {
-    position: fixed; left: 12px; bottom: 60px; z-index: 25;
+    position: fixed; left: 12px; bottom: 60px; z-index: 42;
     width: 214px; border-radius: 11px; padding: 8px 10px;
     display: none; flex-direction: column; gap: 6px;
     transition: left 0.18s ease, opacity 0.16s ease;
@@ -744,7 +767,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   /* Bottom Status/Timeline Pill (Left) & Compact Canvas Controls Dock (Right) */
   .bottom-hud {
-    position: fixed; bottom: 12px; left: 12px; z-index: 26;
+    position: fixed; bottom: 12px; left: 12px; z-index: 42;
     max-width: calc(100vw - 290px);
     border-radius: 11px; padding: 5px 10px;
     display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -769,7 +792,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   #stat-hint { display: none; }
 
   .canvas-dock {
-    position: fixed; bottom: 12px; right: 12px; z-index: 26;
+    position: fixed; bottom: 12px; right: 12px; z-index: 42;
     border-radius: 11px; padding: 5px 7px;
     display: inline-flex; align-items: center; gap: 4px;
     transition: right 0.22s cubic-bezier(0.22, 1, 0.36, 1);
@@ -783,7 +806,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   /* Floating Hover Tooltip */
   .hover-tip {
-    position: fixed; z-index: 40; pointer-events: none; max-width: 310px;
+    position: fixed; z-index: 9600; pointer-events: none; max-width: 310px;
     padding: 7px 10px; border-radius: 9px; font-size: 12px; line-height: 1.4;
     background: var(--glass-strong); border: 1px solid var(--glass-border-hi);
     box-shadow: 0 10px 28px rgba(0,0,0,0.55); display: none;
@@ -809,7 +832,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 <!-- Top Floating HUD (Single Clean Row + Optional Pin-able Pill Strip) -->
 <div class="top-hud">
-  <div class="hud-row">
+  <div class="hud-row hud-row-main">
     <div class="hud-bar top-bar glass">
       <div class="hud-left">
         <div class="brand">
@@ -850,16 +873,22 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       </div>
 
       <div class="hud-right">
+        <button id="btn-entities-bar" type="button" class="btn btn-sm" title="1-click hide or show KG Entity nodes (shortcut: E)">Entities: On</button>
+        <button id="btn-tasks-bar" type="button" class="btn btn-sm" title="1-click hide or show Open Tasks &amp; task badges on the graph (shortcut: O)">Open: On</button>
+
         <!-- Unified Visibility & Layers Menu (all show/hide controls together in one clean popover) -->
         <div id="view-menu-wrap" class="hud-menu-wrap">
-          <button id="btn-view-menu" type="button" class="btn" title="Show / Hide Entities (E), Labels (L), Hop focus &amp; Edge Layers">👁 View <span class="view-dot"></span> ▾</button>
+          <button id="btn-view-menu" type="button" class="btn" title="Show / Hide Entities (E), Open Tasks (O), Labels (L), Hop focus &amp; Edge Layers">👁 View <span class="view-dot"></span> ▾</button>
           <div id="pop-view" class="hud-pop hud-pop-right" role="menu" aria-label="Visibility and layer controls">
             <div class="pop-sec-lbl">Quick Visibility</div>
             <div class="view-quick-grid">
               <button id="btn-entities" type="button" class="btn btn-sm" style="justify-content:center" title="Hide or show KG Entity nodes (shortcut: E)">Entities: On</button>
+              <button id="btn-tasks-pop" type="button" class="btn btn-sm" style="justify-content:center" title="Hide or show Open Tasks &amp; yellow task badges (shortcut: O)">Open: On</button>
               <button id="btn-labels" type="button" class="btn btn-sm" style="justify-content:center" title="Cycle canvas text labels: Auto → Minimal → Off → All (shortcut: L)">Labels: Auto</button>
               <button id="btn-hop" type="button" class="btn btn-sm" style="justify-content:center" title="Isolate 1-hop or 2-hop neighborhood">Hop: Off</button>
-              <button id="btn-pulse" type="button" class="btn btn-sm" style="justify-content:center" title="Fire retrieval pulse wave">⚡ Pulse</button>
+            </div>
+            <div style="padding:2px 2px 4px;display:flex;">
+              <button id="btn-pulse" type="button" class="btn btn-sm" style="width:100%;justify-content:center" title="Fire retrieval pulse wave">⚡ Fire Retrieval Pulse</button>
             </div>
             <div class="pop-sec-lbl">Edge Layers</div>
             <div id="quick-layers" class="flt-list" style="padding:2px 6px 4px;"></div>
@@ -869,7 +898,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           </div>
         </div>
 
-        <button id="btn-open-items" type="button" class="btn" title="Isolate unfinished open tasks &amp; open readable task backlog">📋 Tasks <span id="open-items-count" class="open-cnt-badge">0</span></button>
+        <button id="btn-open-items" type="button" class="btn" title="Solo sessions with unfinished open tasks &amp; open readable task backlog list">📋 Backlog <span id="open-items-count" class="open-cnt-badge">0</span></button>
         <button id="btn-recent" type="button" class="btn" title="Latest sessions &amp; pinned Project Handoffs (shortcut: R)">🕒 Recent</button>
         <button id="btn-tune" type="button" class="btn" title="Studio Controls: speed, spread, arrangement &amp; physics (shortcut: T)">⚙ Studio <span class="tune-dot"></span></button>
         <a id="btn-docs" class="btn btn-docs" href="/docs" title="Open bilingual (English + العربية) Visual Guide &amp; Reference">📖 Docs</a>
@@ -877,7 +906,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <div class="hud-row">
+  <div class="hud-row hud-row-dock">
     <div id="pill-dock" class="pill-dock glass dock-collapsed" style="width:100%">
       <div id="skin-pills" class="pill-group" role="tablist" aria-label="Visual Skins">
         <span class="pill-lbl">Skin</span>
@@ -1016,13 +1045,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div id="tune-obsidian-sec" class="tune-sec" style="display:none;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
       <strong id="tune-obs-sec-title" style="font-family:var(--font-display);font-size:12px;color:var(--accent-text);">🕸 Obsidian Style &amp; Physics</strong>
-      <span id="tune-obs-badge" class="badge">Midnight</span>
+      <span id="tune-obs-badge" class="badge">Classic</span>
     </div>
     <div id="tune-obs-style-row" class="tune-row">
       <div class="tune-row-head"><span>Obsidian Preset</span></div>
       <select id="tune-obs-style" class="tune-select" title="Choose Obsidian canvas preset">
-        <option value="midnight">🌌 Midnight Sphere (#0d0f17 + MOC Bouquets)</option>
         <option value="charcoal">🌗 Classic Charcoal (#1e1e1e + Roles + Halo)</option>
+        <option value="midnight">🌌 Midnight Cosmos (Deep Obsidian + MOC Bouquets)</option>
         <option value="project">🎨 Slate Wings (#16171d + Project Hues)</option>
       </select>
     </div>
@@ -1071,9 +1100,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 <!-- Subtle Obsidian Top-Right Corner Trigger (Shown ONLY in 8. Obsidian Graph) -->
 <div id="obs-corner-bar" class="obs-corner-bar glass" aria-label="Obsidian graph quick presets">
-  <button class="obs-corner-btn" data-obs-preset="midnight" title="Midnight Sphere — #0d0f17 deep navy + colored Project MOC Dandelion Bouquets">🌌 Midnight</button>
-  <button class="obs-corner-btn" data-obs-preset="charcoal" title="Classic Charcoal — #1e1e1e matte canvas + Semantic Memory Roles + 360° Outer Halo">🌗 Classic</button>
-  <button class="obs-corner-btn" data-obs-preset="project" title="Slate Wings — #16171d dark slate + canonical Project Wing colors">🎨 Slate</button>
+  <button class="obs-corner-btn" data-obs-preset="charcoal" title="Classic Charcoal — authentic #1e1e1e Obsidian dark charcoal + Semantic Memory Roles + 360° Outer Halo">🌗 Classic</button>
+  <button class="obs-corner-btn" data-obs-preset="midnight" title="Midnight Cosmos — deep dark obsidian + colored Project MOC Dandelion Bouquets">🌌 Midnight</button>
+  <button class="obs-corner-btn" data-obs-preset="project" title="Slate Wings — dark graphite slate + canonical Project Wing colors">🎨 Slate</button>
   <button id="btn-obs-timelapse-hud" class="obs-corner-btn" title="Play chronological graph timelapse">🪄</button>
   <button id="btn-obs-gear-hud" class="obs-corner-btn" title="Open Obsidian force &amp; physics sliders (T)">⚙</button>
 </div>
@@ -1179,6 +1208,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const btnRefresh = document.getElementById('btn-refresh');
   const btnHop = document.getElementById('btn-hop');
   const btnEntities = document.getElementById('btn-entities');
+  const btnEntitiesBar = document.getElementById('btn-entities-bar');
+  const btnTasksBar = document.getElementById('btn-tasks-bar');
+  const btnTasksPop = document.getElementById('btn-tasks-pop');
   const btnLabels = document.getElementById('btn-labels');
   const btnMotion = document.getElementById('btn-motion');
   const btnFilters = document.getElementById('btn-filters');
@@ -1339,12 +1371,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     order: 'chrono',
     geometry: 'balanced',
     seed: 0,
-    obsStyle: 'midnight',
-    obsGroupBy: 'project',
+    obsStyle: 'charcoal',
+    obsGroupBy: 'role',
     obsCenter: 1.0,
     obsRepel: 1.0,
     obsDist: 1.0,
-    obsOrphans: false,
+    obsOrphans: true,
     obsAtomic: false,
   });
   const VALID_TUNE_ORDERS = new Set(['chrono', 'latest', 'weight', 'source', 'kind', 'shuffle']);
@@ -1454,6 +1486,23 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     sc.fillRect(0, 0, sz, sz);
     GLOW_SPRITE_CACHE.set(key, cv);
     return cv;
+  }
+
+  const DOT_PATTERN_CACHE = new Map();
+  function getDotGridPattern(step, radius, color) {
+    const key = `${step}|${radius}|${color}`;
+    if (DOT_PATTERN_CACHE.has(key)) return DOT_PATTERN_CACHE.get(key);
+    const tile = document.createElement('canvas');
+    tile.width = step;
+    tile.height = step;
+    const tc = tile.getContext('2d');
+    tc.fillStyle = color;
+    tc.beginPath();
+    tc.arc(step * 0.5, step * 0.5, radius, 0, Math.PI * 2);
+    tc.fill();
+    const pat = ctx.createPattern(tile, 'repeat');
+    if (pat) DOT_PATTERN_CACHE.set(key, pat);
+    return pat;
   }
 
   // Ambient screen-space stars (R2 low-discrepancy distribution — zero twin-pair artifacts & zero fake world-space node dots)
@@ -1989,6 +2038,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     buildFilterUI();
     buildProjectPills();
     syncEntitiesBtn();
+    syncTasksBtn();
     syncLabelsBtn();
     computeLayoutTargets(true);
   }
@@ -2085,9 +2135,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       ['decision', 'Decision', '#f59e0b'],
       ['handoff', 'Handoff', '#34d399'],
       ['entity', 'KG Entity', '#f472b6'],
+      ['task', 'Open Tasks', '#f6c177'],
       ...(isAtomicAllowed() ? [
         ['outcome', 'Outcome (2nd Brain)', '#8bd5ca'],
-        ['task', 'Open Task (2nd Brain)', '#f6c177'],
         ['tag', 'Tag / Stub (2nd Brain)', '#8c97b3'],
       ] : []),
     ];
@@ -2145,7 +2195,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           if (other !== cb) other.checked = cb.checked;
         });
         if (grp === 'wing') buildProjectPills();
-        if (grp === 'kind') syncEntitiesBtn();
+        if (grp === 'kind') {
+          syncEntitiesBtn();
+          syncTasksBtn();
+        }
         syncTopMenus();
         obsLegendSig = '';
         if (grp !== 'layer' || layout === 'dandelion') {
@@ -3123,9 +3176,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function obsidianBgColor() {
-    if (tuneState.obsStyle === 'midnight') return '#0d0f17';
-    if (tuneState.obsStyle === 'project') return '#16171d';
-    return '#1e1e1e';
+    if (tuneState.obsStyle === 'midnight') return '#080a11';
+    if (tuneState.obsStyle === 'project') return '#14151b';
+    return '#1b1c20';
   }
 
   function rebuildObsidianSim(preserveCoords, prewarmTicks) {
@@ -3133,7 +3186,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const visSet = new Set(visNodes.map(n => n.id));
     const visEdges = EDGES.filter(e => isEdgeVisible(e, visSet));
     const N = visNodes.length;
-    const obsStyle = tuneState.obsStyle || 'midnight';
+    const obsStyle = tuneState.obsStyle || 'charcoal';
     const isCharcoalStyle = obsStyle === 'charcoal';
     const orphansOn = Boolean(tuneState.obsOrphans);
     const seed = tuneState.seed || 0;
@@ -3723,15 +3776,14 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      const glowMul = Math.max(0.45, Math.min(1.55, tuneState.glow));
       NODES.filter(n => n.kind === 'wing' && isNodeVisible(n)).forEach(w => {
-        const rad = Math.max(70, 150 * Math.min(1.5, w.scale)) * Math.max(0.45, Math.min(1.55, tuneState.glow));
-        const ng = ctx.createRadialGradient(w.px, w.py, 2, w.px, w.py, rad);
-        ng.addColorStop(0, w.hue + '2a');
-        ng.addColorStop(0.52, w.hue + '0c');
-        ng.addColorStop(1, 'transparent');
-        ctx.fillStyle = ng;
-        ctx.beginPath(); ctx.arc(w.px, w.py, rad, 0, Math.PI * 2); ctx.fill();
+        const rad = Math.max(70, 150 * Math.min(1.5, w.scale)) * glowMul;
+        const spr = getGlowSprite(w.hue || '#38bdf8', 0.0);
+        ctx.globalAlpha = 0.22;
+        ctx.drawImage(spr, w.px - rad, w.py - rad, rad * 2, rad * 2);
       });
+      ctx.globalAlpha = 1.0;
       STARS.forEach(s => {
         const tw = 0.20 + 0.38 * Math.abs(Math.sin(t * 0.8 + s.phase));
         ctx.fillStyle = `rgba(226,232,240,${tw})`;
@@ -3741,11 +3793,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     } else if (skin === 'supermemory') {
       ctx.fillStyle = '#09090d';
       ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(148,163,184,0.16)';
-      for (let x = 20; x < W; x += 24) {
-        for (let y = 20; y < H; y += 24) {
-          ctx.fillRect(x, y, 1.3, 1.3);
-        }
+      const smPat = getDotGridPattern(24, 0.85, 'rgba(148,163,184,0.18)');
+      if (smPat) {
+        ctx.fillStyle = smPat;
+        ctx.fillRect(0, 0, W, H);
       }
       const g = ctx.createRadialGradient(W * 0.22, H * 0.25, 10, W * 0.22, H * 0.25, 380);
       g.addColorStop(0, 'rgba(56,189,248,0.09)');
@@ -3758,8 +3809,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
       ctx.strokeStyle = 'rgba(34,211,238,0.08)';
       ctx.lineWidth = 1;
-      for (let x = 0; x < W; x += 30) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-      for (let y = 0; y < H; y += 30) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      ctx.beginPath();
+      for (let x = 0; x < W; x += 30) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+      for (let y = 0; y < H; y += 30) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+      ctx.stroke();
 
       // Depth-sorted, filter-aware 3D CAD decks in 3D Force, or schematic crosshairs in 2D Blueprint
       if (is3DMode()) {
@@ -3956,8 +4009,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     } else if (skin === 'cyber') {
       ctx.fillStyle = '#030508'; ctx.fillRect(0, 0, W, H);
       ctx.strokeStyle = 'rgba(0,245,255,0.06)'; ctx.lineWidth = 1;
-      for (let x = 0; x < W; x += 38) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-      for (let y = 0; y < H; y += 38) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      ctx.beginPath();
+      for (let x = 0; x < W; x += 38) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+      for (let y = 0; y < H; y += 38) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+      ctx.stroke();
       const cx = W * 0.5 + panX, cy = ((hudTopPx + (H - hudBottomPx)) * 0.5) + panY;
       const ang = (t * 0.55) % (Math.PI * 2);
       ctx.save();
@@ -3980,13 +4035,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       const glowMul = Math.max(0.35, Math.min(1.65, tuneState.glow));
       NODES.filter(n => n.kind === 'wing' && isNodeVisible(n)).forEach(w => {
         const rad = Math.max(68, 140 * Math.min(1.5, w.scale)) * glowMul;
-        const ng = ctx.createRadialGradient(w.px, w.py, 2, w.px, w.py, rad);
-        ng.addColorStop(0, w.hue + '30');
-        ng.addColorStop(0.45, w.hue + '10');
-        ng.addColorStop(1, 'transparent');
-        ctx.fillStyle = ng;
-        ctx.beginPath(); ctx.arc(w.px, w.py, rad, 0, Math.PI * 2); ctx.fill();
+        const spr = getGlowSprite(w.hue || '#2dd4bf', 0.0);
+        ctx.globalAlpha = 0.24;
+        ctx.drawImage(spr, w.px - rad, w.py - rad, rad * 2, rad * 2);
       });
+      ctx.globalAlpha = 1.0;
       STARS.forEach((s, i) => {
         const tw = (0.14 + 0.32 * Math.abs(Math.sin(t * 0.65 + s.phase))) * Math.min(1.3, glowMul);
         const fx = (s.u * W + Math.sin(t * 0.25 + i) * 8 + W) % W;
@@ -3996,9 +4049,39 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       });
       ctx.restore();
     } else if (isObsidianSkin()) {
-      // Authentic Obsidian Second-Brain matte canvas (Charcoal #1e1e1e / Midnight #0d0f17 / Project #16171d)
-      ctx.fillStyle = obsidianBgColor();
+      // Authentic Obsidian Second-Brain tactile dark canvas (Classic Charcoal #1e1e1e / Midnight Cosmos / Slate Graphite)
+      const obsStyle = tuneState.obsStyle || 'charcoal';
+      const g = ctx.createRadialGradient(W * 0.5, H * 0.5, 24, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+      if (obsStyle === 'midnight') {
+        g.addColorStop(0, '#0f121d');
+        g.addColorStop(0.58, '#080a11');
+        g.addColorStop(1, '#040509');
+      } else if (obsStyle === 'project') {
+        g.addColorStop(0, '#1d1f27');
+        g.addColorStop(0.62, '#14151b');
+        g.addColorStop(1, '#0d0e13');
+      } else {
+        // Warm neutral Obsidian Classic Charcoal — zero blue cast!
+        g.addColorStop(0, '#232428');
+        g.addColorStop(0.62, '#1b1c20');
+        g.addColorStop(1, '#141518');
+      }
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
+
+      const dotCol = obsStyle === 'midnight'
+        ? 'rgba(148, 163, 184, 0.065)'
+        : (obsStyle === 'project' ? 'rgba(226, 232, 240, 0.055)' : 'rgba(255, 255, 255, 0.055)');
+      const obsPat = getDotGridPattern(26, 0.85, dotCol);
+      if (obsPat) {
+        const ox = ((panX % 26) + 26) % 26;
+        const oy = ((panY % 26) + 26) % 26;
+        ctx.save();
+        ctx.translate(ox - 26, oy - 26);
+        ctx.fillStyle = obsPat;
+        ctx.fillRect(0, 0, W + 52, H + 52);
+        ctx.restore();
+      }
     }
 
     // Draw Layout-specific subtle structural guides (Timeline lanes/ticks, Radial rings, Tree tiers)
@@ -4236,8 +4319,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function obsidianNodeColor(n) {
-    const groupBy = tuneState.obsGroupBy || 'project';
-    const style = tuneState.obsStyle || 'midnight';
+    const groupBy = tuneState.obsGroupBy || 'role';
+    const style = tuneState.obsStyle || 'charcoal';
     const inSim = layout === 'dandelion' && obsidianSim.active;
     const deg = (inSim && n._simDeg !== undefined) ? n._simDeg : (BASE_ADJ.get(n.id) || []).length;
 
@@ -4288,7 +4371,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function drawObsidianEdgesFast(visEdges, activeSet) {
-    const style = tuneState.obsStyle || 'midnight';
+    const style = tuneState.obsStyle || 'charcoal';
     const focusNode = hovered || selected;
     const edgeMul = Math.min(1.85, Math.max(0.25, tuneState.edges || 1.0));
     const dimBuckets = new Map();
@@ -5043,9 +5126,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         ctx.setLineDash([]);
       }
 
-      // Open Tasks amber arc & count badge: ONLY shown when Open Tasks filter is active (or on single hovered/selected node),
-      // so turning Open Tasks OFF keeps normal graph views completely free of yellow number clutter!
-      if (!isObs && n.kind === 'session' && hasOpenItems(n) && (openItemsOnly || isHov || isSel)) {
+      // Open Tasks amber arc & count badge: ONLY shown when Open Tasks are enabled AND Backlog filter is active (or on single hovered/selected node)
+      if (!isObs && filterState.kinds.has('task') && n.kind === 'session' && hasOpenItems(n) && (openItemsOnly || isHov || isSel)) {
         ctx.save();
         const arcR = r + ((n.is_partial || n.status === 'needs_export') ? 5.2 : 3.6);
         ctx.strokeStyle = '#f59e0b';
@@ -5082,14 +5164,14 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
             || isHov || isSel || isMatch || act > 0.35
             || (!isObs && n.kind === 'wing')
             || ((hovered || selected) && activeSet && activeSet.has(n.id))
-            || (labelMode === 'auto' && n.kind === 'handoff' && zoom >= 1.25)
-            || (labelMode === 'auto' && zoom >= 1.42 && (n.kind === 'wing' || n.kind === 'session' || n.kind === 'entity')))
+            || (labelMode === 'auto' && n.kind === 'handoff' && zoom >= 1.38)
+            || (labelMode === 'auto' && zoom >= 1.52 && (n.kind === 'wing' || n.kind === 'session' || n.kind === 'entity')))
           : (labelMode === 'all'
             || isHov || isSel || isMatch || act > 0.35
             || n.kind === 'wing'
-            || (n.kind === 'handoff' && (layout === 'kg' || (labelMode === 'auto' && zoom >= 1.08)))
-            || (!isSameNameWingEntity && n.kind === 'entity' && (layout === 'kg' || (labelMode === 'auto' && zoom >= 1.28)))
-            || (labelMode === 'auto' && ((activeSet && activeSet.has(n.id) && !isSameNameWingEntity) || (n.kind === 'session' && zoom >= 1.15)))));
+            || (n.kind === 'handoff' && (layout === 'kg' || (labelMode === 'auto' && zoom >= 1.45)))
+            || (!isSameNameWingEntity && n.kind === 'entity' && (layout === 'kg' || (labelMode === 'auto' && zoom >= 1.56)))
+            || (labelMode === 'auto' && ((activeSet && activeSet.has(n.id) && !isSameNameWingEntity) || (n.kind === 'session' && zoom >= 1.48)))));
 
       if (showLbl) {
         const prio = isHov ? 100 : (isSel ? 95 : (isMatch ? 85 : (n.kind === 'wing' ? 75 : (n.kind === 'entity' || n.kind === 'handoff' ? 65 : (n.kind === 'session' ? 45 : 25)))));
@@ -5817,7 +5899,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   function ensureNodeVisibleForJump(n) {
     if (!n) return;
     let changed = false;
-    if (!n._atomicLeaf && !filterState.kinds.has(n.kind)) {
+    if ((!n._atomicLeaf || isAtomicAllowed()) && !filterState.kinds.has(n.kind)) {
       filterState.kinds.add(n.kind);
       changed = true;
     }
@@ -5856,6 +5938,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (changed) {
       obsLegendSig = '';
       syncEntitiesBtn();
+      syncTasksBtn();
       buildProjectPills();
       buildFilterUI();
       computeLayoutTargets(false);
@@ -6079,6 +6162,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (!popEl) return;
     const willOpen = !popEl.classList.contains('open');
     closeAllTopMenus(willOpen ? popEl : null);
+    if (willOpen) {
+      closeSearchDropdown();
+      if (tuneOpen) toggleTune(false);
+    }
     popEl.classList.toggle('open', willOpen);
     [
       [btnSkinMenu, popSkin],
@@ -6204,6 +6291,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     if (btnViewMenu) {
       const hasCustomView = !filterState.kinds.has('entity')
+        || !filterState.kinds.has('task')
         || labelMode !== 'auto'
         || hopMode > 0
         || filterState.layers.size < VALID_LAYERS_LIST.length;
@@ -6234,7 +6322,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (btnObsTimelapseHud) {
       btnObsTimelapseHud.style.display = layout === 'dandelion' ? 'inline-flex' : 'none';
     }
-    const curStyle = tuneState.obsStyle || 'midnight';
+    const curStyle = tuneState.obsStyle || 'charcoal';
     obsPresetBtns.forEach(btn => {
       btn.classList.toggle('active', btn.dataset.obsPreset === curStyle);
     });
@@ -6293,6 +6381,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       obsLegendSig = '';
       buildFilterUI();
       syncEntitiesBtn();
+      syncTasksBtn();
       computeLayoutTargets(false);
       if (recentOpen) renderRecentPanel();
       scheduleSaveState();
@@ -6474,7 +6563,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     obsHoverGroup = null;
     obsLegendSig = '';
     document.body.setAttribute('data-skin', skin);
-    document.body.setAttribute('data-obs-style', tuneState.obsStyle || 'midnight');
+    document.body.setAttribute('data-obs-style', tuneState.obsStyle || 'charcoal');
     document.querySelectorAll('#skin-pills .pill').forEach(b => b.classList.toggle('active', b.dataset.skin === skin));
     syncTuneUI();
     syncTopMenus();
@@ -6626,6 +6715,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   function setOpenItemsOnly(on, opts) {
     openItemsOnly = Boolean(on);
+    if (openItemsOnly && !filterState.kinds.has('task')) {
+      filterState.kinds.add('task');
+      syncTasksBtn();
+      buildFilterUI();
+    }
     if (btnOpenItems) {
       btnOpenItems.classList.toggle('active', openItemsOnly);
       btnOpenItems.setAttribute('aria-pressed', openItemsOnly ? 'true' : 'false');
@@ -6775,8 +6869,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       hasAtomicKindsV2: true,
       hasCleanHudV3: true,
       hasCleanGraphV4: true,
+      hasCleanGraphV5: true,
       userOffsets: serializeOffsets(),
-      tune: { ...tuneState, obsAtomic: false, obsEngineV3: 3 },
+      tune: { ...tuneState, obsAtomic: false, obsEngineV3: 3, obsDefaultCharcoalV5: 5 },
     };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -6875,7 +6970,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (typeof st.order === 'string' && VALID_TUNE_ORDERS.has(st.order)) tuneState.order = st.order;
         if (typeof st.geometry === 'string' && VALID_TUNE_GEOMS.has(st.geometry)) tuneState.geometry = st.geometry;
         if (Number.isFinite(Number(st.seed)) && Number(st.seed) >= 0) tuneState.seed = Math.floor(Number(st.seed)) % 999;
-        if (st.obsEngineV3 === 3) {
+        if (st.obsEngineV3 === 3 && st.obsDefaultCharcoalV5 === 5) {
           if (typeof st.obsStyle === 'string' && VALID_OBS_STYLES.has(st.obsStyle)) {
             tuneState.obsStyle = st.obsStyle;
           }
@@ -6883,6 +6978,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
             tuneState.obsGroupBy = st.obsGroupBy;
           }
           if (typeof st.obsOrphans === 'boolean') tuneState.obsOrphans = st.obsOrphans;
+        } else {
+          tuneState.obsStyle = 'charcoal';
+          tuneState.obsGroupBy = 'role';
+          tuneState.obsOrphans = true;
         }
         if (Number.isFinite(Number(st.obsCenter))) tuneState.obsCenter = Math.max(0.25, Math.min(2.2, Number(st.obsCenter)));
         if (Number.isFinite(Number(st.obsRepel))) tuneState.obsRepel = Math.max(0.35, Math.min(2.2, Number(st.obsRepel)));
@@ -6893,6 +6992,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     syncTuneUI();
     syncLabelsBtn();
     syncEntitiesBtn();
+    syncTasksBtn();
 
     const allWings = (RAW.wings || []).map(w => w.wing);
     if (hash.project !== undefined && hash.project !== null) {
@@ -7738,9 +7838,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (tuneSizeVal) tuneSizeVal.textContent = `${tuneState.size.toFixed(2)}×`;
     if (tuneGlowVal) tuneGlowVal.textContent = `${tuneState.glow.toFixed(2)}×`;
     if (tuneEdgesVal) tuneEdgesVal.textContent = `${tuneState.edges.toFixed(2)}×`;
-    if (tuneObsStyleEl) tuneObsStyleEl.value = tuneState.obsStyle || 'midnight';
-    if (tuneObsGroupByEl) tuneObsGroupByEl.value = tuneState.obsGroupBy || 'project';
-    if (obsGroupByEl) obsGroupByEl.value = tuneState.obsGroupBy || 'project';
+    if (tuneObsStyleEl) tuneObsStyleEl.value = tuneState.obsStyle || 'charcoal';
+    if (tuneObsGroupByEl) tuneObsGroupByEl.value = tuneState.obsGroupBy || 'role';
+    if (obsGroupByEl) obsGroupByEl.value = tuneState.obsGroupBy || 'role';
     if (tuneObsBadge) {
       tuneObsBadge.textContent = tuneState.obsStyle === 'midnight'
         ? 'Midnight'
@@ -7767,13 +7867,14 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (tuneObsGroupByRow) tuneObsGroupByRow.style.display = isObsSkin ? 'flex' : 'none';
     if (tuneObsPhysicsWrap) tuneObsPhysicsWrap.style.display = isForceSim ? 'flex' : 'none';
 
-    document.body.setAttribute('data-obs-style', tuneState.obsStyle || 'midnight');
+    document.body.setAttribute('data-obs-style', tuneState.obsStyle || 'charcoal');
     syncObsCornerBar();
     if (btnTune) btnTune.classList.toggle('is-tuned', isTuneNonDefault());
   }
 
   function toggleTune(forceState) {
     tuneOpen = typeof forceState === 'boolean' ? forceState : !tuneOpen;
+    if (tuneOpen) closeAllTopMenus();
     if (tunePanel) tunePanel.classList.toggle('collapsed', !tuneOpen);
     if (btnTune) btnTune.classList.toggle('active', tuneOpen);
     syncObsCornerBar();
@@ -7851,6 +7952,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     syncTuneUI();
     syncLabelsBtn();
     syncEntitiesBtn();
+    syncTasksBtn();
     if (needsLayout) {
       computeLayoutTargets(false);
       if (needsFit && !(opts && opts.skipFit)) fitVisibleCamera();
@@ -7870,6 +7972,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     syncTuneUI();
     syncLabelsBtn();
     syncEntitiesBtn();
+    syncTasksBtn();
     computeLayoutTargets(false);
     fitVisibleCamera();
     firePulse(selected || hovered || BY_ID.get(egoCenterId));
@@ -7883,6 +7986,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     syncTuneUI();
     syncLabelsBtn();
     syncEntitiesBtn();
+    syncTasksBtn();
     computeLayoutTargets(false);
     fitVisibleCamera();
     scheduleSaveState();
@@ -8037,6 +8141,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     } else if ((ev.key === 'e' || ev.key === 'E') && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
       ev.preventDefault();
       toggleEntities();
+    } else if ((ev.key === 'o' || ev.key === 'O') && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      ev.preventDefault();
+      toggleOpenTasks();
     } else if (ev.key === 'm' || ev.key === 'M') {
       setMoveMode(!moveMode);
     }
@@ -8063,6 +8170,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     buildFilterUI();
     buildProjectPills();
     syncEntitiesBtn();
+    syncTasksBtn();
     obsLegendSig = '';
     computeLayoutTargets(false);
     fitVisibleCamera();
@@ -8097,10 +8205,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function syncEntitiesBtn() {
-    if (!btnEntities) return;
     const on = filterState.kinds.has('entity');
-    btnEntities.textContent = on ? 'Entities: On' : 'Entities: Off';
-    btnEntities.classList.toggle('active', !on);
+    [btnEntities, btnEntitiesBar].forEach(b => {
+      if (!b) return;
+      b.textContent = on ? 'Entities: On' : 'Entities: Off';
+      b.classList.toggle('active', !on);
+      b.classList.toggle('is-muted-toggle', !on);
+    });
     syncTopMenus();
   }
 
@@ -8120,8 +8231,46 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     return nextOn;
   }
 
+  function syncTasksBtn() {
+    const on = filterState.kinds.has('task');
+    [btnTasksBar, btnTasksPop].forEach(b => {
+      if (!b) return;
+      b.textContent = on ? 'Open: On' : 'Open: Off';
+      b.classList.toggle('active', !on);
+      b.classList.toggle('is-muted-toggle', !on);
+    });
+    syncTopMenus();
+  }
+
+  function toggleOpenTasks(forceOn) {
+    const nextOn = typeof forceOn === 'boolean' ? forceOn : !filterState.kinds.has('task');
+    if (nextOn) {
+      filterState.kinds.add('task');
+    } else {
+      filterState.kinds.delete('task');
+      if (obsPinnedGroup === 'role:task') obsPinnedGroup = null;
+      if (openItemsOnly) {
+        setOpenItemsOnly(false, { skipFit: true, skipSave: true });
+        if (recentOpen && recentOpenedByBacklog) {
+          recentOpenedByBacklog = false;
+          toggleRecent(false);
+        }
+      }
+    }
+    obsLegendSig = '';
+    syncTasksBtn();
+    buildFilterUI();
+    computeLayoutTargets(false);
+    if (recentOpen) renderRecentPanel();
+    scheduleSaveState();
+    return nextOn;
+  }
+
   btnLabels.addEventListener('click', () => cycleLabelMode());
   if (btnEntities) btnEntities.addEventListener('click', () => toggleEntities());
+  if (btnEntitiesBar) btnEntitiesBar.addEventListener('click', () => toggleEntities());
+  if (btnTasksBar) btnTasksBar.addEventListener('click', () => toggleOpenTasks());
+  if (btnTasksPop) btnTasksPop.addEventListener('click', () => toggleOpenTasks());
 
   btnMotion.addEventListener('click', () => {
     motionPaused = !motionPaused;
@@ -8162,6 +8311,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     buildProjectPills();
     syncLabelsBtn();
     syncEntitiesBtn();
+    syncTasksBtn();
     if (obsidianSim.timelapseActive) stopObsidianTimelapse();
     obsidianSimForceFresh = true;
     setOpenItemsOnly(false, { skipFit: true, skipSave: true });
@@ -8280,6 +8430,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     setMoveMode,
     fitVisibleCamera,
     setOpenItemsOnly,
+    toggleEntities,
+    toggleOpenTasks,
     toggleDock,
     toggleRecent,
     jumpToLatestSession,
