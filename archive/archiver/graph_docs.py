@@ -904,11 +904,11 @@ _DOCS_TEMPLATE = r"""<!DOCTYPE html>
         <span class="kpi-sub i18n-ar">تنقّل فوراً بين الفضاء ثلاثي الأبعاد والمدارات الدائرية وشبكة Obsidian الفيزيائية الحقيقية.</span>
       </div>
       <div class="kpi-card">
-        <span class="kpi-val">3 Grouped Clusters</span>
-        <span class="kpi-lbl i18n-en">VIEW · NAV · TOOLS Bar</span>
-        <span class="kpi-lbl i18n-ar">تجميع ذكي لأزرار الإظهار والتنقل</span>
-        <span class="kpi-sub i18n-en">All show/hide controls live side-by-side in VIEW so filtering entities, labels, and tasks is effortless.</span>
-        <span class="kpi-sub i18n-ar">جميع أزرار الإظهار والإخفاء مجمّعة معاً في قسم VIEW للتحكم الفوري بالكيانات والعناوين والمهام.</span>
+        <span class="kpi-val">1 Clean Header</span>
+        <span class="kpi-lbl i18n-en">Single-Row Bar + Corner Dock</span>
+        <span class="kpi-lbl i18n-ar">شريط علوي موحد وهادئ</span>
+        <span class="kpi-sub i18n-en">Compact Skin, Layout &amp; Project menus, unified <code>👁 View ▾</code> popover, and bottom-right camera dock.</span>
+        <span class="kpi-sub i18n-ar">قوائم مدمجة للثيم والتخطيط والمشاريع مع قائمة <code>👁 View ▾</code> الموحدة وأدوات الكاميرا في الزاوية.</span>
       </div>
       <div class="kpi-card">
         <span class="kpi-val">127.0.0.1 Only</span>
@@ -1029,144 +1029,117 @@ _DOCS_TEMPLATE = r"""<!DOCTYPE html>
     </div>
   </section>
 
-  <!-- SECTION 2: ANNOTATED TOP-BAR CLUSTERS -->
+  <!-- SECTION 2: STREAMLINED SINGLE-ROW HEADER & CORNER DOCK -->
   <section id="sec-hud" class="section">
     <div class="sec-head">
       <div class="sec-title-wrap">
         <span class="sec-num">02</span>
-        <h2 class="i18n-en">Grouped Top-Bar Controls (<code>VIEW</code> · <code>NAV</code> · <code>TOOLS</code>)</h2>
-        <h2 class="i18n-ar">شرح شريط التحكم المجمّع (<code>VIEW</code> · <code>NAV</code> · <code>TOOLS</code>)</h2>
+        <h2 class="i18n-en">Streamlined Workspace Layout (Single-Row Header + Corner Docks)</h2>
+        <h2 class="i18n-ar">تخطيط مساحة العمل المبسّط (شريط علوي واحد + أدوات الزوايا)</h2>
       </div>
     </div>
     <p class="sec-desc i18n-en">
-      Controls are organized into three logical pill clusters so every button that shows, hides, or filters graph elements sits right next to its siblings.
+      The interface stays calm and spacious: a single top bar for choosing your independent <strong>Skin</strong>, <strong>Layout</strong>, <strong>Projects</strong>, <strong>Search</strong>, and <strong><code>👁 View ▾</code></strong> visibility popover—paired with a compact bottom-right camera dock.
     </p>
     <p class="sec-desc i18n-ar">
-      تم تنظيم شريط الأدوات العلوي في ثلاث مجموعات مترابطة بحيث تجد جميع أزرار الإظهار والإخفاء والتصفية متجاورة في مكان واحد واضح.
+      صُممت الواجهة لتكون هادئة وواسعة دون ازدحام: شريط علوي واحد لاختيار <strong>الثيم</strong> و<strong>التخطيط</strong> و<strong>المشاريع</strong> و<strong>البحث</strong> وقائمة الإظهار الموحدة <strong><code>👁 View ▾</code></strong>، مع شريط كاميرا صغير في الزاوية السفلية.
     </p>
 
     <div class="hud-replica-wrap">
-      <div class="hud-replica-bar" aria-label="Visual Replica of Top Bar">
+      <div class="hud-replica-bar" aria-label="Visual Replica of Single-Row Top Bar">
+        <div class="mock-cluster c-nav">
+          <span class="mock-btn">🎨 Nebula 3D ▾</span>
+          <span class="mock-btn">📐 3D Force ▾</span>
+          <span class="mock-btn">📁 All (6) ▾</span>
+          <span class="mock-btn">⊞</span>
+        </div>
+
         <span class="mock-search">🔎 Search EN / ع (/ or Ctrl+K) <strong>Hybrid ▾</strong></span>
 
-        <div class="mock-cluster c-view">
-          <span class="mock-lbl" style="color:#38bdf8">VIEW</span>
-          <span class="mock-btn">Filters</span>
-          <span class="mock-btn">Entities: On</span>
-          <span class="mock-btn">Labels: Auto</span>
-          <span class="mock-btn">Hop: Off</span>
-          <span class="mock-btn hi-amber">📋 Open Tasks <strong>12</strong></span>
-        </div>
-
-        <div class="mock-cluster c-nav">
-          <span class="mock-lbl" style="color:#8bd5ca">NAV</span>
+        <div class="mock-cluster c-view" style="margin-left:auto">
+          <span class="mock-btn">👁 View ▾</span>
+          <span class="mock-btn hi-amber">📋 Tasks <strong>12</strong></span>
           <span class="mock-btn">🕒 Recent</span>
-          <span class="mock-btn">🖐 Pan: Off</span>
-          <span class="mock-btn">✋ Move: Off</span>
-          <span class="mock-btn">🎯 Fit</span>
-          <span class="mock-btn">Pause</span>
-          <span class="mock-btn">Reset</span>
-        </div>
-
-        <div class="mock-cluster c-tools">
-          <span class="mock-btn">⚡ Pulse</span>
-          <span class="mock-btn">📷 PNG</span>
-          <span class="mock-btn">▴ Dock</span>
-          <span class="mock-btn hi-purple">📖 Docs / شرح</span>
-          <span class="mock-btn">⚙</span>
+          <span class="mock-btn">⚙ Studio</span>
+          <span class="mock-btn hi-purple">📖 Docs</span>
         </div>
       </div>
 
       <div class="cluster-grid">
-        <!-- Cluster 1: VIEW -->
+        <!-- Zone 1: Independent Skin, Layout & Project Menus -->
+        <div class="cluster-card nav-border">
+          <h3>
+            <span class="i18n-en">1. Independent Selectors — Skin × Layout × Projects</span>
+            <span class="i18n-ar">١. قوائم مستقلة — الثيم × التخطيط × المشاريع</span>
+            <span class="kbd">8 × 8</span>
+          </h3>
+          <ul class="ctrl-list">
+            <li>
+              <div class="ctrl-head"><span>🎨 Skin ▾ &amp; 📐 Layout ▾ (100% Decoupled)</span></div>
+              <span class="i18n-en"><strong>Skin</strong> controls visual aesthetics (backgrounds, glow, Obsidian matte canvas) while <strong>Layout</strong> controls spatial geometry &amp; physics—zero cross-style conflicts.</span>
+              <span class="i18n-ar">يتحكم <strong>Skin</strong> بالمظهر البصري والألوان بينما يتحكم <strong>Layout</strong> بهندسة التوزيع والفيزياء باستقلالية تامة وبدون أي تعارض بين الثيمات.</span>
+            </li>
+            <li>
+              <div class="ctrl-head"><span>📁 Projects ▾ &amp; ⊞ Optional Pill Bar</span></div>
+              <span class="i18n-en">Click any project name in <code>📁 Projects ▾</code> to solo-focus it (or check boxes to multi-select). Click <code>⊞</code> anytime if you want to pin the full pill strip open.</span>
+              <span class="i18n-ar">انقر اسم أي مشروع داخل <code>📁 Projects ▾</code> لعزله فوراً (أو حدد عدة مشاريع)، ويمكنك الضغط على <code>⊞</code> لإظهار شريط الأزرار الكامل متى شئت.</span>
+            </li>
+            <li>
+              <div class="ctrl-head"><span>3 Obsidian Presets: 🌌 Midnight · 🌗 Classic · 🎨 Slate</span></div>
+              <span class="i18n-en">When <code>8. Obsidian Graph</code> is active, switch in 1 click between <strong>Midnight Sphere</strong> (<code>#0d0f17</code> + MOC Dandelion Bouquets), <strong>Classic Charcoal</strong> (<code>#1e1e1e</code> + Roles + 360° Halo), and <strong>Slate Wings</strong> (<code>#16171d</code>).</span>
+              <span class="i18n-ar">عند اختيار <code>8. Obsidian Graph</code> تتوفر ٣ أنماط أصلية بضغطة واحدة: <strong>Midnight</strong> الكروي الملون (<code>#0d0f17</code>)، و<strong>Classic</strong> الفحمي (<code>#1e1e1e</code> مع الهالة المحيطية)، و<strong>Slate</strong> (<code>#16171d</code>).</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Zone 2: Unified View Popover & Backlog -->
         <div class="cluster-card view-border">
           <h3>
-            <span class="i18n-en">1. VIEW Cluster — Show, Hide &amp; Filter</span>
-            <span class="i18n-ar">١. مجموعة VIEW — الإظهار والإخفاء والتصفية</span>
+            <span class="i18n-en">2. <code>👁 View ▾</code> Menu &amp; <code>📋 Tasks</code></span>
+            <span class="i18n-ar">٢. قائمة الإظهار الموحدة <code>👁 View ▾</code> والمهام</span>
             <span class="kbd">Visibility</span>
           </h3>
           <ul class="ctrl-list">
             <li>
-              <div class="ctrl-head"><span>Filters</span></div>
-              <span class="i18n-en">Opens the full left drawer to toggle the 5 Edge Layers, Node Types, Projects, AI Clients, and Session Statuses.</span>
-              <span class="i18n-ar">يفتح القائمة الجانبية الكاملة للتحكم بطبقات الروابط الخمس، أنواع العقد، المشاريع، الوكلاء، وحالة الجلسات.</span>
-            </li>
-            <li>
               <div class="ctrl-head"><span>Entities: On / Off</span> <span class="kbd">E</span></div>
-              <span class="i18n-en">1-click toggle to hide or show shared Knowledge Graph Entities (such as <code>GitHub</code>, <code>GitNexus</code>, <code>SQLite</code>, <code>Python</code>). Synced with the Obsidian <code>GROUPS 👁</code> icon.</span>
-              <span class="i18n-ar">زر مباشر لإخفاء أو إظهار عقد الكيانات التقنية المشتركة (مثل <code>GitHub</code> و<code>GitNexus</code> و<code>SQLite</code>)، وهو متزامن مع أيقونة العين <code>👁</code> في قائمة المجموعات.</span>
+              <span class="i18n-en">Inside <code>👁 View ▾</code> (or press <code>E</code>): hide or show shared Knowledge Graph Entities (<code>GitHub</code>, <code>GitNexus</code>, <code>SQLite</code>).</span>
+              <span class="i18n-ar">داخل قائمة <code>👁 View ▾</code> (أو بحرف <code>E</code>): إخفاء أو إظهار عقد الكيانات التقنية المشتركة فوراً.</span>
             </li>
             <li>
               <div class="ctrl-head"><span>Labels: Auto → Minimal → Off → All</span> <span class="kbd">L</span></div>
-              <span class="i18n-en">Controls text density on canvas. Choose <strong><code>Labels: Off</code></strong> for a pure geometric view with zero text labels (hover tooltips remain active).</span>
-              <span class="i18n-ar">يتحكم بكثافة النصوص على الرسم؛ اختر <strong><code>Labels: Off</code></strong> لإخفاء جميع العناوين النصية ١٠٠٪ والاكتفاء بالأشكال المضيئة (مع بقاء التلميح عند التمرير).</span>
+              <span class="i18n-en">Cycle canvas text labels; <strong><code>Labels: Off</code></strong> hides 100% of text labels for a pure geometric view.</span>
+              <span class="i18n-ar">تبديل كثافة العناوين النصية، ووضع <strong><code>Labels: Off</code></strong> يخفي النصوص تماماً لعرض بصري صافٍ.</span>
             </li>
             <li>
-              <div class="ctrl-head"><span>Hop: Off / 1-hop / 2-hop</span></div>
-              <span class="i18n-en">Spotlights only direct neighbors (<code>1-hop</code>) or extended neighbors (<code>2-hop</code>) around your selected or hovered node.</span>
-              <span class="i18n-ar">يعزل الجيران المباشرين (<code>1-hop</code>) أو الجيران الممتدين (<code>2-hop</code>) حول العقدة المحددة لتتبع علاقاتها بتركيز عالٍ.</span>
-            </li>
-            <li>
-              <div class="ctrl-head"><span>📋 Open Tasks</span></div>
-              <span class="i18n-en">Isolates unfinished tasks across your projects, turns on yellow task-count badges on sessions, and opens the readable task backlog drawer.</span>
-              <span class="i18n-ar">يعزل المهام غير المكتملة فقط، ويُظهر شارات الأرقام الصفراء على الجلسات، ويفتح قائمة المهام النصية المقروءة تلقائياً.</span>
+              <div class="ctrl-head"><span>Hop Focus · Edge Layers · 📋 Tasks</span></div>
+              <span class="i18n-en">Toggle the 5 Edge Layers directly inside <code>👁 View ▾</code>, or click <code>📋 Tasks</code> on the top bar to isolate unfinished tasks &amp; open the readable task backlog.</span>
+              <span class="i18n-ar">تحكم بطبقات الروابط الخمس مباشرة من <code>👁 View ▾</code>، أو اضغط <code>📋 Tasks</code> لعزل المهام المتبقية وفتح قائمتها المقروءة.</span>
             </li>
           </ul>
         </div>
 
-        <!-- Cluster 2: NAV -->
-        <div class="cluster-card nav-border">
-          <h3>
-            <span class="i18n-en">2. NAV Cluster — Chronology &amp; Camera</span>
-            <span class="i18n-ar">٢. مجموعة NAV — التسلسل الزمني والكاميرا</span>
-            <span class="kbd">Camera</span>
-          </h3>
-          <ul class="ctrl-list">
-            <li>
-              <div class="ctrl-head"><span>🕒 Recent &amp; ⚡ Latest</span> <span class="kbd">R</span></div>
-              <span class="i18n-en">Opens a chronological feed of sessions grouped by date, with a 1-click <code>⚡ Latest</code> jump to your newest session.</span>
-              <span class="i18n-ar">يفتح سجل الجلسات مرتباً زمنياً من الأحدث للأقدم مع زر <code>⚡ Latest</code> للقفز الفوري إلى أحدث جلسة عمل.</span>
-            </li>
-            <li>
-              <div class="ctrl-head"><span>🖐 Pan: On / Off</span> <span class="kbd">P</span> <span class="kbd">Space+Drag</span></div>
-              <span class="i18n-en">Switches left-drag between 2D canvas panning and 3D camera orbit (in <code>3D Force</code> layout).</span>
-              <span class="i18n-ar">يبدّل السحب بالماوس بين تحريك اللوحة أفقياً/عمودياً وبين الدوران ثلاثي الأبعاد في تخطيط <code>3D Force</code>.</span>
-            </li>
-            <li>
-              <div class="ctrl-head"><span>✋ Move: On / Off</span> <span class="kbd">M</span> <span class="kbd">Alt+Drag</span></div>
-              <span class="i18n-en">Drag any Wing Hub to move its entire project cluster together, or drag individual nodes to custom pinned coordinates.</span>
-              <span class="i18n-ar">اسحب أي مشروع لنقل مجموعته بالكامل إلى مكان مستقل، أو اسحب أي عقدة منفردة لتثبيتها في الموضع الذي تفضله.</span>
-            </li>
-            <li>
-              <div class="ctrl-head"><span>🎯 Fit · Pause · Reset</span> <span class="kbd">F</span></div>
-              <span class="i18n-en"><code>Fit</code> centers all visible nodes; <code>Pause</code> freezes ambient motion; <code>Reset</code> restores default view, filters, and pins.</span>
-              <span class="i18n-ar"><code>Fit</code> لتوسيط جميع العقد المرئية، و<code>Pause</code> لإيقاف الحركة، و<code>Reset</code> لإعادة الكاميرا والفلاتر للوضع الافتراضي.</span>
-            </li>
-          </ul>
-        </div>
-
-        <!-- Cluster 3: TOOLS -->
+        <!-- Zone 3: Context-Aware Studio & Bottom-Right Camera Dock -->
         <div class="cluster-card tools-border">
           <h3>
-            <span class="i18n-en">3. TOOLS Cluster — Studio Physics &amp; Export</span>
-            <span class="i18n-ar">٣. مجموعة TOOLS — الضبط الفيزيائي والأدوات</span>
+            <span class="i18n-en">3. Context-Aware <code>⚙ Studio</code> &amp; Camera Dock</span>
+            <span class="i18n-ar">٣. لوحة <code>⚙ Studio</code> الذكية وأدوات الكاميرا</span>
             <span class="kbd">Studio</span>
           </h3>
           <ul class="ctrl-list">
             <li>
-              <div class="ctrl-head"><span>⚙ Studio Tuning &amp; 🎲 Rearrange</span> <span class="kbd">T</span> <span class="kbd">Shift+R</span></div>
-              <span class="i18n-en">Adjust Motion Speed (<code>0×–2.5×</code>), Layout Spread, Node Size, Glow, Order, Shape Pattern, and Obsidian <code>d3-force</code> Repel/Center/Distance sliders.</span>
-              <span class="i18n-ar">لوحة التحكم المتقدمة بسرعة الحركة، تباعد العقد، الحجم، الإضاءة، طريقة الرص، وفيزياء التنافر والجاذبية في وضع Obsidian مع إعادة الترتيب بضغطة.</span>
+              <div class="ctrl-head"><span>⚙ Studio &amp; 🎲 Rearrange (Zero Style Hijacking)</span> <span class="kbd">T</span> <span class="kbd">Shift+R</span></div>
+              <span class="i18n-en">Shows only controls relevant to your active view (speed, spread, size, order, <code>📷 Save PNG</code>, plus force sliders when in Second Brain)—never switching you out of your chosen style.</span>
+              <span class="i18n-ar">تعرض فقط الإعدادات الخاصة بالعرض الحالي (السرعة، التباعد، الترتيب، حفظ PNG، وفيزياء القوى) دون أن تنقلك قسراً إلى ثيم آخر.</span>
             </li>
             <li>
-              <div class="ctrl-head"><span>🪄 Timelapse (in Obsidian Mode)</span></div>
-              <span class="i18n-en">Animates your second-brain network growing chronologically session-by-session with live spring physics.</span>
-              <span class="i18n-ar">يعرض نمو شبكتك المعرفية زمنياً جلسة بعد جلسة بحركة فيزيائية حية تشبه نمو الدماغ الثاني في Obsidian.</span>
+              <div class="ctrl-head"><span>Bottom-Right Camera Dock: 🖐 Pan · ✋ Move · 🎯 Fit · ⏸ · ↺</span></div>
+              <span class="i18n-en">Compact corner controls to pan (<code>P</code>), drag whole project clusters (<code>M</code> / <code>Alt+Drag</code>), center the graph (<code>F</code>), pause motion, or reset view.</span>
+              <span class="i18n-ar">شريط مصغّر في الزاوية السفلية لتحريك اللوحة (<code>P</code>)، سحب عناقيد المشاريع (<code>M</code>)، توسيط الشبكة (<code>F</code>)، إيقاف الحركة، أو إعادة الضبط.</span>
             </li>
             <li>
-              <div class="ctrl-head"><span>⚡ Pulse · 📷 PNG · ▴ Dock · ↻ Refresh</span></div>
-              <span class="i18n-en">Fire a synaptic wave, save a high-DPI PNG screenshot, collapse the top pill dock for maximum canvas space, or reload live SQLite/MemPalace data.</span>
-              <span class="i18n-ar">إطلاق موجة ضوئية، حفظ لقطة PNG عالية الدقة، طي شريط الثيمات لتوسيع مساحة الرسم، أو تحديث البيانات الحية فوراً.</span>
+              <div class="ctrl-head"><span>Bottom-Left <code>📅 All dates</code> Collapsible Timeline</span></div>
+              <span class="i18n-en">Stays tucked into a compact status pill until you click <code>📅 All dates</code> (or switch to <code>Timeline</code> layout) to expand the date playback scrubber.</span>
+              <span class="i18n-ar">يبقى مطوياً كشريط حالة أنيق، وعند النقر على <code>📅 All dates</code> يتوسع شريط التشغيل الزمني لمراجعة تطور المشاريع.</span>
             </li>
           </ul>
         </div>

@@ -88,15 +88,14 @@ flowchart LR
 | **5. Luxury Astrolabe** — Brushed obsidian & celestial gold orbital reticles | **Palace Tree** — Hierarchical `Wing → Session → Decision` tiers |
 | **6. Cyber Telemetry** — High-contrast neon PCB routing & rotating target locks | **Timeline** — Chronological project swimlanes with playback scrubber |
 | **7. Neural Dendrites** — Bioluminescent multipolar neuron somas & tapering dendrites | **Radial Ego** — `1-hop` / `2-hop` / `Outer` concentric focus rings |
-| **8. Obsidian Graph** — `Charcoal` & `Midnight` backdrops × `Group By` (`Role`, `Project`, `AI Client`, `Status`) with interactive spotlight & `👁` visibility legend | **KG Triples** — Entity-centric predicate graph (`ACTIVE` vs dashed `EXPIRED`) |
+| **8. Obsidian Graph** — `Midnight Sphere`, `Classic Charcoal` & `Slate Wings` presets × `Group By` (`Project`, `Role`, `AI Client`, `Status`) with interactive spotlight & `👁` visibility legend | **KG Triples** — Entity-centric predicate graph (`ACTIVE` vs dashed `EXPIRED`) |
 
 - **5 Toggleable Edge Layers:** `Structure`, `Summary Decisions`, `Temporal KG Triples`, `Tunnels & Cross-Wing Bridges`, and automatic client-side bilingual (Arabic + English) TF-IDF **`Semantic Links`**.
-- **Built for Daily Engineering Flow:**
+- **Streamlined Single-Row Workspace & Zero Style Conflicts:**
   - **Command Search (`/` or `Ctrl+K`):** Grouped instant dropdown (`Hybrid`, `Local`, `Semantic`) with calibrated cosine similarity percentages, keyboard navigation, and radial retrieval pulses.
-  - **Grouped `VIEW` · `NAV` · `TOOLS` Top Bar:**
-    - **`VIEW` Cluster (all visibility & filter controls side-by-side):** `Filters` · `Entities: On/Off` (`E`) · `Labels: Auto/Minimal/Off/All` (`L`) · `Hop: Off/1/2` · `📋 Open Tasks` (isolates unfinished action items, lights up yellow task-count badges on active backlog sessions, auto-opens the readable task backlog drawer, and pairs with `📋 Copy Brief`).
-    - **`NAV` Cluster (chronology, camera & arrangement):** `🕒 Recent` (`R`) & `⚡ Latest` jump · `🖐 Pan` (`P` / `Space+Drag`) · `✋ Move` (`M` / `Alt+Drag`) · `🎯 Fit` (`F`) · `Pause` · `Reset` (plus double-click any Wing Hub to solo-dive and `Esc` to exit).
-    - **`TOOLS` Cluster & Built-In Bilingual Visual Guide (`📖 Docs / شرح`):** `⚡ Pulse` · `📷 PNG` · `▴ Dock` · `↻ Refresh` · **`📖 Docs / شرح`** (live `/docs` route + offline `*-docs.html` companion guide in **English & Arabic RTL** with visual architecture diagrams, color/shape legends, and 1-click preset deep-links) · **`⚙ Studio Tuning` (`T` / `Shift+R`)** with live 60-FPS motion/spread sliders, Obsidian `d3-force` physics, and **`🪄 Timelapse`**.
+  - **Independent `🎨 Skin ▾` · `📐 Layout ▾` · `📁 Projects ▾` Menus:** `Skin` strictly controls visual aesthetics while `Layout` strictly controls spatial geometry & physics (`⊞` optionally pins the full pill strip open).
+  - **Unified `👁 View ▾` Popover & `📋 Tasks` Backlog:** Consolidates `Entities: On/Off` (`E`), `Labels: Auto/Minimal/Off/All` (`L`), `Hop: Off/1/2`, quick `Edge Layers`, and `⚡ Pulse` in one clean menu, alongside `📋 Tasks` (isolates unfinished tasks, opens the readable backlog drawer, and pairs with `📋 Copy Brief`) and `🕒 Recent` (`R` — chronological feed + pinned `📌 Project Handoffs`).
+  - **Context-Aware `⚙ Studio` (`T` / `Shift+R`), Bottom-Right Camera Dock & Bilingual `📖 Docs` (`/docs`):** `🖐 Pan` (`P`), `✋ Move` (`M` / `Alt+Drag`), `🎯 Fit` (`F`), `⏸`, and `↺` sit in a compact corner dock, while `📖 Docs` serves a zero-CDN **English + Arabic RTL** visual reference (`*-docs.html` offline).
 
 ---
 
