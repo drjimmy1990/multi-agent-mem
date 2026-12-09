@@ -28,6 +28,7 @@ def render_graph_html(
     default_layout: str = "force3d",
     title: str = "Memory & Session Graph Explorer",
     showcase_available: bool = False,
+    docs_href: str = "/docs",
 ) -> str:
     skin = default_skin if default_skin in VALID_SKINS else "nebula"
     layout = default_layout if default_layout in VALID_LAYOUTS else "force3d"
@@ -36,6 +37,7 @@ def render_graph_html(
         "defaultSkin": skin,
         "defaultLayout": layout,
         "showcaseAvailable": bool(showcase_available),
+        "docsHref": docs_href,
     }
     return _HTML_TEMPLATE.replace("__TITLE__", title).replace(
         "__BOOT_CONFIG__", _safe_embed_json(boot_cfg)
@@ -192,9 +194,26 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     pointer-events: auto;
   }
   .hud-bar {
-    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
     padding: 7px 10px; border-radius: var(--radius); width: 100%;
   }
+  .hud-cluster {
+    display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;
+    padding: 2px 5px; border-radius: 9px;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(148, 163, 184, 0.13);
+  }
+  .hud-cluster-lbl {
+    font-family: var(--font-mono); font-size: 9.5px; text-transform: uppercase;
+    letter-spacing: 0.07em; color: var(--text-dim); padding: 0 4px 0 2px;
+    user-select: none;
+  }
+  .btn-docs {
+    text-decoration: none; border-color: var(--glass-border-hi) !important;
+    background: var(--accent-soft) !important; color: var(--accent-text) !important;
+    font-weight: 600;
+  }
+  .btn-docs:hover { filter: brightness(1.15); }
   .brand {
     display: flex; align-items: center; gap: 8px; padding-right: 6px;
     border-right: 1px solid var(--glass-border);
@@ -754,22 +773,36 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         <span id="search-count" class="search-count"></span>
       </div>
 
-      <button id="btn-filters" class="btn" title="Toggle filters panel">Filters</button>
-      <button id="btn-recent" class="btn" title="Chronological sessions feed & 1-click jump to latest session (shortcut: R)">🕒 Recent</button>
-      <button id="btn-open-items" class="btn" title="Filter graph & open readable backlog of unfinished tasks across all sessions">📋 Open Tasks <span id="open-items-count" class="open-cnt-badge">0</span></button>
-      <button id="btn-pan" class="btn" title="Pan background by dragging (always active in 2D; toggles Left-Drag Pan vs 3D Orbit in 3D Force · shortcut: P or hold Space)">🖐 Pan: Off</button>
-      <button id="btn-fit" class="btn" title="Center and fit all currently visible nodes on screen (shortcut: F)">🎯 Fit</button>
-      <button id="btn-move" class="btn" title="Arrange mode: drag any Wing to move the whole project cluster, or drag individual nodes (shortcut: M or hold Alt)">✋ Move: Off</button>
-      <button id="btn-pulse" class="btn" title="Fire retrieval pulse wave">⚡ Pulse</button>
-      <button id="btn-hop" class="btn" title="Neighborhood isolation">Hop: Off</button>
-      <button id="btn-entities" class="btn" title="Quickly hide or show KG Entity nodes across all layouts (shortcut: E · also in Filters → Node Types)">Entities: On</button>
-      <button id="btn-labels" class="btn" title="Cycle canvas text labels: Auto → Minimal → Off (hide all labels) → All (shortcut: L)">Labels: Auto</button>
-      <button id="btn-motion" class="btn" title="Pause or resume motion">Pause</button>
-      <button id="btn-export-png" class="btn" title="Download current canvas snapshot as PNG">📷 PNG</button>
-      <button id="btn-dock-toggle" class="btn" title="Collapse or expand skin, layout, and project dock">▴ Dock</button>
-      <button id="btn-reset" class="btn" title="Reset camera view and pinned node positions">Reset</button>
-      <button id="btn-refresh" class="btn" style="display:none" title="Reload live data from SQLite & MemPalace">↻ Refresh</button>
-      <button id="btn-tune" class="btn" style="margin-left:auto" title="Hidden Studio Controls: motion speed, layout spread, node order & 1-click rearrange (shortcut: T)">⚙ <span class="tune-dot"></span></button>
+      <!-- Cluster 1: Show / Hide & Filter (all visibility controls grouped together) -->
+      <div class="hud-cluster" role="group" aria-label="Visibility and filter controls">
+        <span class="hud-cluster-lbl">View</span>
+        <button id="btn-filters" class="btn" title="Toggle full filters panel (Layers, Node Types, Projects, Clients, Status)">Filters</button>
+        <button id="btn-entities" class="btn" title="Quickly hide or show KG Entity nodes like GitHub / GitNexus (shortcut: E)">Entities: On</button>
+        <button id="btn-labels" class="btn" title="Cycle canvas text labels: Auto → Minimal → Off (hide all labels) → All (shortcut: L)">Labels: Auto</button>
+        <button id="btn-hop" class="btn" title="Isolate 1-hop or 2-hop neighborhood around selected/hovered node">Hop: Off</button>
+        <button id="btn-open-items" class="btn" title="Isolate unfinished open tasks only &amp; open readable task backlog">📋 Open Tasks <span id="open-items-count" class="open-cnt-badge">0</span></button>
+      </div>
+
+      <!-- Cluster 2: Navigate, Chronology & Camera -->
+      <div class="hud-cluster" role="group" aria-label="Navigation and arrangement controls">
+        <span class="hud-cluster-lbl">Nav</span>
+        <button id="btn-recent" class="btn" title="Chronological sessions feed &amp; 1-click jump to latest session (shortcut: R)">🕒 Recent</button>
+        <button id="btn-pan" class="btn" title="Pan background by dragging (toggles Left-Drag Pan vs 3D Orbit in 3D Force · shortcut: P or hold Space)">🖐 Pan: Off</button>
+        <button id="btn-move" class="btn" title="Arrange mode: drag any Wing to move the whole project cluster, or drag individual nodes (shortcut: M or hold Alt)">✋ Move: Off</button>
+        <button id="btn-fit" class="btn" title="Center and fit all currently visible nodes on screen (shortcut: F)">🎯 Fit</button>
+        <button id="btn-motion" class="btn" title="Pause or resume motion">Pause</button>
+        <button id="btn-reset" class="btn" title="Reset camera view, filters, and pinned node positions">Reset</button>
+      </div>
+
+      <!-- Cluster 3: Tools, Docs & Studio Tuning -->
+      <div class="hud-cluster" role="group" aria-label="Utilities, documentation, and studio tuning" style="margin-left:auto">
+        <button id="btn-pulse" class="btn" title="Fire retrieval pulse wave">⚡ Pulse</button>
+        <button id="btn-export-png" class="btn" title="Download current canvas snapshot as PNG">📷 PNG</button>
+        <button id="btn-dock-toggle" class="btn" title="Collapse or expand skin, layout, and project dock">▴ Dock</button>
+        <button id="btn-refresh" class="btn" style="display:none" title="Reload live data from SQLite &amp; MemPalace">↻ Refresh</button>
+        <a id="btn-docs" class="btn btn-docs" href="/docs" title="Open bilingual (English + العربية) Visual Guide &amp; Reference">📖 Docs / شرح</a>
+        <button id="btn-tune" class="btn" title="Studio Controls: motion speed, layout spread, node order, Obsidian physics &amp; 1-click rearrange (shortcut: T)">⚙ <span class="tune-dot"></span></button>
+      </div>
     </div>
   </div>
 
@@ -1122,7 +1155,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const obsLegendListEl = document.getElementById('obs-legend-list');
   const btnObsLegClear = document.getElementById('btn-obs-leg-clear');
   const btnObsLegToggle = document.getElementById('btn-obs-leg-toggle');
+  const btnDocs = document.getElementById('btn-docs');
   const btnOpenShowcase = document.getElementById('btn-open-showcase');
+  if (btnDocs && BOOT.docsHref) {
+    btnDocs.setAttribute('href', BOOT.docsHref);
+  }
 
   // Mode setup
   const isLive = BOOT.mode === 'live';
@@ -1214,6 +1251,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   let dropdownActiveIdx = -1;
   let searchDebounceTimer = null;
   let searchReqSeq = 0;
+  let searchAbortCtrl = null;
+  let transcriptReqSeq = 0;
+  let transcriptAbortCtrl = null;
+  let refreshInFlight = false;
   let saveTimer = null;
 
   // Timeline state
@@ -1681,8 +1722,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (inspCopyBriefBtn) inspCopyBriefBtn.disabled = true;
     }
 
+    obsidianSimForceFresh = true;
+    obsLegendSig = '';
     buildFilterUI();
     buildProjectPills();
+    syncEntitiesBtn();
+    syncLabelsBtn();
     computeLayoutTargets(true);
   }
 
@@ -2190,8 +2235,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         });
       });
 
+      const vis3dSet = new Set();
       const byWing = new Map();
       NODES.forEach(n => {
+        if (!isNodeVisible(n)) return;
+        vis3dSet.add(n.id);
         const list = byWing.get(n.wing) || [];
         list.push(n);
         byWing.set(n.wing, list);
@@ -2200,11 +2248,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       NODES.forEach(n => {
         const hub = hubs.get(n.wing) || { cx: 0, cy: 0, cz: 0 };
-        if (n.kind === 'wing') {
+        if (n.kind === 'wing' || !vis3dSet.has(n.id)) {
           n.tx = hub.cx; n.ty = hub.cy; n.tz = hub.cz;
         } else {
           const sibs = byWing.get(n.wing) || [n];
-          const si = sibs.indexOf(n);
+          const si = Math.max(0, sibs.indexOf(n));
           const phi = si * 2.39996 + seed * 1.13;
           const baseDist = n.kind === 'session' ? (68 + (si % 4) * 20)
             : (n.kind === 'decision' ? (108 + (si % 5) * 18)
@@ -2218,11 +2266,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
       });
 
-      // Pull summary decisions close to their parent session
+      // Pull visible summary decisions close to their parent session
       EDGES.forEach(e => {
         if (e.layer === 'decisions') {
           const s = BY_ID.get(e.source), d = BY_ID.get(e.target);
-          if (s && d) {
+          if (s && d && vis3dSet.has(s.id) && vis3dSet.has(d.id)) {
             const a = hashNum(d.id + (seed ? ':da' + seed : '')) * Math.PI * 2;
             const b = (hashNum(d.id + 'z' + (seed || '')) - 0.5) * 34 * coreMul;
             const dRad = 44 * coreMul;
@@ -2233,11 +2281,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
       });
 
-      // Gentle deterministic repulsion pass to prevent overlap
+      // Gentle deterministic repulsion pass strictly over VISIBLE 3D nodes
+      const vis3dList = NODES.filter(n => vis3dSet.has(n.id));
       for (let iter = 0; iter < 14; iter++) {
-        for (let i = 0; i < NODES.length; i++) {
-          for (let j = i + 1; j < NODES.length; j++) {
-            const a = NODES[i], b = NODES[j];
+        for (let i = 0; i < vis3dList.length; i++) {
+          for (let j = i + 1; j < vis3dList.length; j++) {
+            const a = vis3dList[i], b = vis3dList[j];
             if (useWingsSet.has(a.wing) !== useWingsSet.has(b.wing)) continue;
             const dx = b.tx - a.tx, dy = b.ty - a.ty, dz = b.tz - a.tz;
             const d2 = dx * dx + dy * dy + dz * dz + 0.01;
@@ -2414,6 +2463,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
         const ts = n.date ? Date.parse(n.date) : minT;
         const frac = Number.isFinite(ts) ? Math.max(0, Math.min(1, (ts - minT) / spanT)) : 0.1;
+        if (!isNodeVisible(n)) {
+          n.tx = -axisHalf + frac * axisHalf * 2;
+          n.ty = ly;
+          n.tz = 0;
+          return;
+        }
         const bucket = `${n.wing}:${Math.round(frac * 18)}`;
         const sc = slotCounts.get(bucket) || 0;
         slotCounts.set(bucket, sc + 1);
@@ -4519,8 +4574,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         ctx.setLineDash([]);
       }
 
-      // Unresolved Open Items subtle amber arc & count badge (suppressed in clean Obsidian overview)
-      if (!isObs && n.kind === 'session' && hasOpenItems(n)) {
+      // Open Tasks amber arc & count badge: ONLY shown when Open Tasks filter is active (or on single hovered/selected node),
+      // so turning Open Tasks OFF keeps normal graph views completely free of yellow number clutter!
+      if (!isObs && n.kind === 'session' && hasOpenItems(n) && (openItemsOnly || isHov || isSel)) {
         ctx.save();
         const arcR = r + ((n.is_partial || n.status === 'needs_export') ? 5.2 : 3.6);
         ctx.strokeStyle = '#f59e0b';
@@ -4530,7 +4586,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         ctx.arc(n.px, n.py, arcR, -Math.PI * 0.88, -Math.PI * 0.12);
         ctx.stroke();
         ctx.setLineDash([]);
-        if (labelMode !== 'off' && (zoom > 0.95 || isHov || isSel)) {
+        if (labelMode !== 'off' && (openItemsOnly || isHov || isSel)) {
           const bx = n.px + (r + 3.5) * 0.72;
           const by = n.py - (r + 3.5) * 0.72;
           const cntTxt = String(n.open_items.length);
@@ -4559,7 +4615,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           : (labelMode === 'all'
             || isHov || isSel || isMatch || act > 0.35
             || n.kind === 'wing'
-            || (!isSameNameWingEntity && (n.kind === 'entity' || n.kind === 'handoff') && (layout === 'kg' || (labelMode === 'auto' && zoom >= 0.72)))
+            || (!isSameNameWingEntity && (n.kind === 'entity' || n.kind === 'handoff') && (layout === 'kg' || (labelMode === 'auto' && zoom >= 1.28)))
             || (labelMode === 'auto' && ((activeSet && activeSet.has(n.id) && !isSameNameWingEntity) || (n.kind === 'session' && zoom >= 1.15)))));
 
       if (showLbl) {
@@ -4968,14 +5024,23 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   async function loadTranscriptIntoInspector(sessionKey, turnsSpec, citedSet) {
     const out = document.getElementById('transcript-output');
     if (!out) return;
+    if (transcriptAbortCtrl) {
+      try { transcriptAbortCtrl.abort(); } catch (_) {}
+    }
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    transcriptAbortCtrl = ctrl;
+    const seq = ++transcriptReqSeq;
     out.innerHTML = '<span style="color:var(--accent);font-size:11.5px;">Loading transcript turns...</span>';
     try {
       const qs = new URLSearchParams({ key: sessionKey });
       if (turnsSpec) qs.set('turns', turnsSpec);
-      const resp = await fetch('/api/transcript?' + qs.toString());
+      const resp = await fetch('/api/transcript?' + qs.toString(), ctrl ? { signal: ctrl.signal } : undefined);
       const data = await resp.json();
+      if (seq !== transcriptReqSeq || (selected && selected.session_key && selected.session_key !== sessionKey)) return;
+      const curOut = document.getElementById('transcript-output');
+      if (!curOut) return;
       if (!resp.ok) {
-        out.innerHTML = `<span style="color:var(--danger-text);font-size:11.5px;">${escHtml(data.error || 'Failed to load transcript')}</span>`;
+        curOut.innerHTML = `<span style="color:var(--danger-text);font-size:11.5px;">${escHtml(data.error || 'Failed to load transcript')}</span>`;
         return;
       }
       const header = `<div style="font-family:var(--font-mono);font-size:10.5px;color:var(--text-muted);">Showing ${data.returned_turns} of ${data.total_turns} turns${data.truncated ? ' (capped)' : ''}</div>`;
@@ -4989,9 +5054,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="turn-card-text" dir="auto">${escHtml(tr.text)}</div>
         </div>`;
       });
-      out.innerHTML = header + cards.join('');
+      curOut.innerHTML = header + cards.join('');
     } catch (err) {
-      out.innerHTML = `<span style="color:var(--danger-text);font-size:11.5px;">Network error: ${escHtml(err.message)}</span>`;
+      if (err && err.name === 'AbortError') return;
+      if (seq !== transcriptReqSeq) return;
+      const curOut = document.getElementById('transcript-output');
+      if (curOut) curOut.innerHTML = `<span style="color:var(--danger-text);font-size:11.5px;">Network error: ${escHtml(err.message)}</span>`;
     }
   }
 
@@ -5265,6 +5333,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   function ensureNodeVisibleForJump(n) {
     if (!n) return;
     let changed = false;
+    if (n._atomicLeaf && !isAtomicAllowed()) {
+      tuneState.obsAtomic = true;
+      syncTuneUI();
+      changed = true;
+    }
     if (!filterState.kinds.has(n.kind)) {
       filterState.kinds.add(n.kind);
       changed = true;
@@ -5273,26 +5346,37 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       filterState.wings.add(n.wing);
       changed = true;
     }
-    if (n.kind === 'session') {
-      if (n.source && filterState.sources.size > 0 && !filterState.sources.has(n.source)) {
-        filterState.sources.add(n.source);
+    const sNode = n.kind === 'session' ? n : (n._parentSessionId ? BY_ID.get(n._parentSessionId) : null);
+    if (sNode) {
+      if (sNode.source && filterState.sources.size > 0 && !filterState.sources.has(sNode.source)) {
+        filterState.sources.add(sNode.source);
         changed = true;
       }
-      if (!filterState.statuses.has(n.ui_status)) {
-        filterState.statuses.add(n.ui_status);
+      if (sNode.ui_status && !filterState.statuses.has(sNode.ui_status)) {
+        filterState.statuses.add(sNode.ui_status);
         changed = true;
       }
+    } else if (n.source && filterState.sources.size > 0 && !filterState.sources.has(n.source)) {
+      filterState.sources.add(n.source);
+      changed = true;
     }
     if (openItemsOnly && !isNodeVisible(n)) {
       setOpenItemsOnly(false, { skipFit: true, skipSave: true });
+      if (recentOpen && recentOpenedByBacklog) {
+        recentOpenedByBacklog = false;
+        toggleRecent(false);
+      }
       changed = true;
     }
     if (timelineCutoff && n.kind !== 'wing' && n.date && n.date > timelineCutoff) {
       timelineCutoff = null;
       timeSlider.value = datesList.length;
       timeReadout.textContent = 'All dates';
+      changed = true;
     }
     if (changed) {
+      obsLegendSig = '';
+      syncEntitiesBtn();
       buildProjectPills();
       buildFilterUI();
       computeLayoutTargets(false);
@@ -5396,6 +5480,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const q = searchInput.value;
     const trimmed = q.trim();
     clearTimeout(searchDebounceTimer);
+    if (searchAbortCtrl) {
+      try { searchAbortCtrl.abort(); } catch (_) {}
+      searchAbortCtrl = null;
+    }
+    const seq = ++searchReqSeq;
     if (!trimmed) {
       searchMatchMap.clear();
       searchCountEl.textContent = '';
@@ -5410,11 +5499,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     if (isLive && (mode === 'hybrid' || mode === 'semantic') && trimmed.length >= 2) {
-      const seq = ++searchReqSeq;
       searchDebounceTimer = setTimeout(async () => {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        searchAbortCtrl = ctrl;
         try {
           const qs = new URLSearchParams({ q: trimmed, mode });
-          const resp = await fetch('/api/search?' + qs.toString());
+          const resp = await fetch('/api/search?' + qs.toString(), ctrl ? { signal: ctrl.signal } : undefined);
           if (!resp.ok) return;
           const data = await resp.json();
           if (seq !== searchReqSeq || searchInput.value.trim() !== trimmed) return;
@@ -5431,6 +5521,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   async function executeSearchPulse() {
+    clearTimeout(searchDebounceTimer);
+    if (searchAbortCtrl) {
+      try { searchAbortCtrl.abort(); } catch (_) {}
+      searchAbortCtrl = null;
+    }
+    const seq = ++searchReqSeq;
     const q = searchInput.value.trim();
     if (!q) {
       searchMatchMap.clear();
@@ -5442,21 +5538,27 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     let ranked = [];
     if (isLive && (mode === 'hybrid' || mode === 'semantic')) {
       searchCountEl.textContent = '…';
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      searchAbortCtrl = ctrl;
       try {
         const localMatches = mode === 'semantic' ? [] : searchLocalAll(q);
         const qs = new URLSearchParams({ q, mode });
-        const resp = await fetch('/api/search?' + qs.toString());
+        const resp = await fetch('/api/search?' + qs.toString(), ctrl ? { signal: ctrl.signal } : undefined);
         if (!resp.ok) throw new Error('Search request failed');
         const data = await resp.json();
+        if (seq !== searchReqSeq || searchInput.value.trim() !== q) return;
         const baseLocal = (mode === 'semantic' && data.mempalace_available !== false) ? [] : (localMatches.length ? localMatches : searchLocalAll(q));
         ranked = mergeServerSearchMatches(baseLocal, data.matches || []);
         searchCountEl.textContent = `${ranked.length} hit${ranked.length === 1 ? '' : 's'}`;
-      } catch (_) {
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        if (seq !== searchReqSeq) return;
         ranked = searchLocalAll(q);
       }
     } else {
       ranked = searchLocalAll(q);
     }
+    if (seq !== searchReqSeq) return;
 
     if (ranked.length) {
       ranked.slice(0, 4).forEach((item, i) => {
@@ -7268,9 +7370,16 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     targetRotY = 0.35; targetRotX = 0.22; targetPanX = 0; targetPanY = 0; targetZoom = 1.0;
     userOffsets.clear();
     diveHistory = [];
+    obsPinnedGroup = null;
+    obsHoverGroup = null;
+    obsLegendSig = '';
     if (obsidianSim.timelapseActive) stopObsidianTimelapse();
     obsidianSimForceFresh = true;
     setOpenItemsOnly(false, { skipFit: true, skipSave: true });
+    if (recentOpen && recentOpenedByBacklog) {
+      recentOpenedByBacklog = false;
+      toggleRecent(false);
+    }
     selected = null;
     inspectorEl.classList.add('closed');
     if (inspCopyBriefBtn) inspCopyBriefBtn.disabled = true;
@@ -7286,6 +7395,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   });
 
   btnRefresh.addEventListener('click', async () => {
+    if (refreshInFlight) return;
+    refreshInFlight = true;
+    btnRefresh.disabled = true;
     btnRefresh.textContent = '↻ …';
     try {
       const resp = await fetch('/api/graph');
@@ -7293,9 +7405,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const fresh = await resp.json();
         initGraphData(fresh, true);
         if (recentOpen) renderRecentPanel();
+        syncObsCornerBar();
         modePill.textContent = fresh.mempalace_available ? 'LIVE · MEMPALACE' : 'LIVE · SQLITE ONLY';
       }
     } finally {
+      refreshInFlight = false;
+      btnRefresh.disabled = false;
       btnRefresh.textContent = '↻ Refresh';
     }
   });
@@ -7324,7 +7439,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       timelineCutoff = datesList[Math.max(0, idx)];
       timeReadout.textContent = timelineCutoff;
     }
-    if (layout === 'orbital' || layout === 'dendrites' || layout === 'dandelion' || layout === 'tree' || layout === 'radial' || layout === 'kg') {
+    if (layout === 'force3d' || layout === 'orbital' || layout === 'dendrites' || layout === 'dandelion' || layout === 'tree' || layout === 'radial' || layout === 'kg') {
       computeLayoutTargets(false);
     }
     if (recentOpen) renderRecentPanel();

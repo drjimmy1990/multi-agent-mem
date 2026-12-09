@@ -10,6 +10,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .graph import build_graph_payload, read_transcript_safe, search_graph
+from .graph_docs import render_docs_html
 from .graph_ui import VALID_LAYOUTS, VALID_SKINS, render_graph_html
 
 try:
@@ -41,6 +42,7 @@ def export_graph_html(
         raise ValueError(f"Unsupported layout: {default_layout}. Choose from {VALID_LAYOUTS}")
 
     out_file = (output_path or (config.archive_root / "graph.html")).resolve()
+    docs_file = out_file.with_name(f"{out_file.stem}-docs.html")
     payload = build_graph_payload(
         config,
         projects=projects,
@@ -54,11 +56,19 @@ def export_graph_html(
         mode="offline",
         default_skin=default_skin,
         default_layout=default_layout,
+        docs_href=docs_file.name,
+    )
+    docs_html = render_docs_html(
+        mode="offline",
+        explorer_href=out_file.name,
     )
     write_text_atomic(out_file, html)
+    write_text_atomic(docs_file, docs_html)
     return {
         "output": str(out_file),
+        "docs_output": str(docs_file),
         "bytes": len(html.encode("utf-8")),
+        "docs_bytes": len(docs_html.encode("utf-8")),
         "default_skin": default_skin,
         "default_layout": default_layout,
         "include_pilot": include_pilot,
@@ -96,13 +106,16 @@ def create_graph_server(
             pass
 
         def _send_bytes(self, status: int, content_type: str, body: bytes) -> None:
-            self.send_response(status)
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                return
 
         def _send_json(self, status: int, obj: Any) -> None:
             body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -134,8 +147,14 @@ def create_graph_server(
                     default_skin=default_skin,
                     default_layout=default_layout,
                     showcase_available=render_showcase_html is not None,
+                    docs_href="/docs",
                 )
                 self._send_bytes(200, "text/html; charset=utf-8", html.encode("utf-8"))
+                return
+
+            if path in ("/docs", "/docs.html"):
+                docs_html = render_docs_html(mode="live", explorer_href="/")
+                self._send_bytes(200, "text/html; charset=utf-8", docs_html.encode("utf-8"))
                 return
 
             if path in ("/showcase", "/showcase.html") and render_showcase_html is not None:
@@ -226,7 +245,7 @@ def serve_graph(
     url = f"http://{host}:{actual_port}/"
     print(f"Memory Graph Explorer (read-only) serving at {url}", flush=True)
     print(f"  skin={default_skin} layout={default_layout} include_pilot={include_pilot}", flush=True)
-    print("  APIs: /api/graph  /api/search?q=...  /api/transcript?key=...", flush=True)
+    print("  APIs: /docs  /api/graph  /api/search?q=...  /api/transcript?key=...", flush=True)
     print("  Press Ctrl+C to stop.", flush=True)
     if open_browser:
         webbrowser.open(url)

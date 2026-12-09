@@ -93,11 +93,10 @@ flowchart LR
 - **5 Toggleable Edge Layers:** `Structure`, `Summary Decisions`, `Temporal KG Triples`, `Tunnels & Cross-Wing Bridges`, and automatic client-side bilingual (Arabic + English) TF-IDF **`Semantic Links`**.
 - **Built for Daily Engineering Flow:**
   - **Command Search (`/` or `Ctrl+K`):** Grouped instant dropdown (`Hybrid`, `Local`, `Semantic`) with calibrated cosine similarity percentages, keyboard navigation, and radial retrieval pulses.
-  - **`🕒 Recent` Chronological Drawer (`R`) & `⚡ Latest` Jump:** Newest-first (or oldest-first) feed synced with active project & backlog filters so you can jump to your latest session in one click.
-  - **`📋 Open Tasks` Backlog Drawer & `📋 Copy Brief`:** Filters the graph cleanly to unfinished tasks (`Hubs → Sessions → Open Tasks`), opens a readable bullet-list backlog drawer across all projects, and copies a structured Markdown continuation prompt ready to paste into any AI agent.
-  - **1-Click `Entities: On/Off` (`E`) & `Labels: Auto/Minimal/Off/All` (`L`):** Toggle KG Entities from the top bar or `GROUPS` `👁` legend, or suppress 100% of canvas text labels in `Labels: Off`.
-  - **Interactive `✋ Move` (`M` / `Alt+Drag`), `🖐 Pan` (`P` / `Space+Drag`), & `🎯 Fit` (`F`):** Drag an entire project cluster away on its own, double-click any Wing to solo-dive (`Esc` pops out), and persist state in `localStorage` + shareable URL hashes.
-  - **Tucked-Away `⚙ Studio Tuning` (`T` / `Shift+R` `🎲 Rearrange`) & Obsidian Force Physics:** Live 60-FPS sliders for **Motion Speed** (`0×` still → `2.5×`), **Layout Spread**, **Node Size**, **Glow & Sparks**, **Link Opacity**, **Arrangement Order**, **Shape Pattern**, plus authentic Obsidian **`Center Force`**, **`Repel Force`**, **`Link Distance`**, **`Orphan Perimeter Halo`**, **`🪄 Timelapse`** chronological growth, and direct elastic spiderweb node dragging.
+  - **Grouped `VIEW` · `NAV` · `TOOLS` Top Bar:**
+    - **`VIEW` Cluster (all visibility & filter controls side-by-side):** `Filters` · `Entities: On/Off` (`E`) · `Labels: Auto/Minimal/Off/All` (`L`) · `Hop: Off/1/2` · `📋 Open Tasks` (isolates unfinished action items, lights up yellow task-count badges on active backlog sessions, auto-opens the readable task backlog drawer, and pairs with `📋 Copy Brief`).
+    - **`NAV` Cluster (chronology, camera & arrangement):** `🕒 Recent` (`R`) & `⚡ Latest` jump · `🖐 Pan` (`P` / `Space+Drag`) · `✋ Move` (`M` / `Alt+Drag`) · `🎯 Fit` (`F`) · `Pause` · `Reset` (plus double-click any Wing Hub to solo-dive and `Esc` to exit).
+    - **`TOOLS` Cluster & Built-In Bilingual Visual Guide (`📖 Docs / شرح`):** `⚡ Pulse` · `📷 PNG` · `▴ Dock` · `↻ Refresh` · **`📖 Docs / شرح`** (live `/docs` route + offline `*-docs.html` companion guide in **English & Arabic RTL** with visual architecture diagrams, color/shape legends, and 1-click preset deep-links) · **`⚙ Studio Tuning` (`T` / `Shift+R`)** with live 60-FPS motion/spread sliders, Obsidian `d3-force` physics, and **`🪄 Timelapse`**.
 
 ---
 
@@ -188,14 +187,14 @@ Copy-Item .\archive\projects.example.json .\archive\projects.json
 | `search` | Queries local SQLite metadata/summaries and optional MemPalace hybrid semantic + BM25 search (`--semantic`). |
 | `open <id>` | Resolves a `session_key`, UUID, or `drawer_id` and prints metadata, summary, and optional `--turns 1-10`. |
 | `report` | Generates `archive/INDEX.md` and `archive/reports/latest-report.{md,json}`. |
-| `export-graph` | Exports a 100% self-contained, zero-CDN offline HTML explorer (`--default-skin`, `--default-layout`). |
-| `serve-graph` | Starts a read-only loopback HTTP server (`127.0.0.1:8766`) with `/api/graph`, `/api/search`, and `/api/transcript`. |
+| `export-graph` | Exports a 100% self-contained, zero-CDN offline HTML explorer + companion bilingual `*-docs.html` visual guide. |
+| `serve-graph` | Starts a read-only loopback HTTP server (`127.0.0.1:8766`) serving `/`, `/docs` (EN/AR guide), `/api/graph`, `/api/search`, and `/api/transcript`. |
 
 ---
 
 ## Privacy & Security Guarantees
 
-1. **Git-Ignored Personal State:** `.gitignore` strictly excludes `palace/`, `tunnels.json`, `model-cache/`, `.env*`, `archive/projects.json`, `archive/*.sqlite*`, `archive/sessions/`, `archive/batches/`, `archive/reports/`, `archive/INDEX.md`, and `archive/graph.html`. Only source code, schemas, and generic templates are tracked.
+1. **Git-Ignored Personal State:** `.gitignore` strictly excludes `palace/`, `tunnels.json`, `model-cache/`, `.env*`, `archive/projects.json`, `archive/*.sqlite*`, `archive/sessions/`, `archive/batches/`, `archive/reports/`, `archive/INDEX.md`, `archive/graph.html`, and `archive/graph-docs.html`. Only source code, schemas, and generic templates are tracked.
 2. **Read-Only Store Access:** Client SQLite databases are opened exclusively via `mode=ro` URIs; source `.jsonl` and `.zst` files are never mutated.
 3. **Pre-Model Redaction:** [`archive/archiver/redact.py`](archive/archiver/redact.py) strips PEM blocks, Bearer/JWT tokens, API keys (`sk-*`, `AIza*`, `ghp_*`, AWS keys), connection strings, passwords, and system XML tags before any excerpt leaves the normalizer.
 4. **Zero Raw Transcript Leaks in Static Exports:** `export-graph` embeds only structured summaries and metadata—never raw `transcript.json` turns.
@@ -226,6 +225,7 @@ multi-agent-mem/
 │       ├── kg_sync.py                # Deterministic Temporal KG & cross-wing tunnel extractor
 │       ├── graph.py                  # Truthful multi-source graph & calibrated hybrid search builder
 │       ├── graph_ui.py               # Zero-CDN 8-skin x 8-layout interactive Canvas2D explorer
+│       ├── graph_docs.py             # Zero-CDN bilingual (English + Arabic) visual guide (/docs)
 │       └── graph_server.py           # Offline HTML exporter & loopback read-only HTTP server
 └── memory-kit/
     ├── Setup-Memory.ps1              # Automated Windows MemPalace + EmbeddingGemma installer

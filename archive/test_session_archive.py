@@ -767,12 +767,28 @@ class TestSessionArchive(unittest.TestCase):
             'id="tune-geometry"',
             'id="tune-speed"',
             'id="tune-spread"',
+            'id="btn-entities"',
+            'id="btn-labels"',
+            'id="btn-docs"',
             'id="insp-copy-brief"',
             'z-index: 9500',
             'memory_graph_state_v1',
             'Semantic Links',
         ):
             self.assertIn(expected_token, html)
+
+        # 5. Companion bilingual offline Visual Docs HTML is exported & 100% zero-CDN
+        docs_out = Path(res["docs_output"])
+        self.assertTrue(docs_out.is_file())
+        docs_html = docs_out.read_text(encoding="utf-8")
+        self.assertIsNone(re.search(r"<(?:script|link)\b[^>]+https?://", docs_html, re.I))
+        self.assertNotIn("cdn.", docs_html.lower())
+        self.assertNotIn("gstatic.com", docs_html.lower())
+        self.assertNotIn("fonts.googleapis.com", docs_html.lower())
+        self.assertNotIn(raw_sentinel, docs_html)
+        self.assertIn("Visual Guide", docs_html)
+        self.assertIn("الدليل المرئي", docs_html)
+        self.assertIn("exported-graph.html", docs_html)
         out_orbital = self.archive_root / "exported-orbital.html"
         export_graph_html(
             self.config,
@@ -851,7 +867,18 @@ class TestSessionArchive(unittest.TestCase):
                 self.assertEqual(resp.status, 200)
                 page = resp.read().decode("utf-8")
                 self.assertIn('"mode":"live"', page)
+                self.assertIn('id="btn-docs"', page)
                 self.assertNotIn(raw_sentinel, page)
+
+            # GET /docs serves bilingual (English + Arabic) zero-CDN visual documentation
+            with urlopen(f"{base}/docs", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                dpage = resp.read().decode("utf-8")
+                self.assertIsNone(re.search(r"<(?:script|link)\b[^>]+https?://", dpage, re.I))
+                self.assertNotIn("cdn.", dpage.lower())
+                self.assertIn("Visual Guide", dpage)
+                self.assertIn("الدليل المرئي", dpage)
+                self.assertNotIn(raw_sentinel, dpage)
 
             # Optional local-only /showcase endpoint (present locally, omitted in public repo)
             from archiver.graph_server import render_showcase_html
