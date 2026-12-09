@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import threading
 import webbrowser
@@ -14,7 +15,13 @@ from urllib.parse import parse_qs, urlparse
 from .graph import build_graph_payload, read_transcript_safe, search_graph
 from .graph_docs import render_docs_html
 from .graph_ui import VALID_LAYOUTS, VALID_SKINS, render_graph_html
+from .summarizer import (
+    DEFAULT_AGY_MODEL,
+    DEFAULT_GEMINI_API_MODEL,
+    VALID_SYNC_SUMMARIZERS,
+)
 from .sync_ops import run_sync
+from .utils import utc_now_iso
 
 try:
     from .graph_showcase import render_showcase_html
@@ -106,6 +113,47 @@ def create_graph_server(
 
     sync_token = secrets.token_urlsafe(24) if allow_sync else ""
     sync_lock = threading.Lock()
+    sync_state_lock = threading.Lock()
+    sync_state: dict[str, Any] = {
+        "running": False,
+        "job_id": None,
+        "stage": "idle",
+        "message": "",
+        "done": 0,
+        "total": 0,
+        "engine": "",
+        "started_at": None,
+        "finished_at": None,
+        "result": None,
+        "error": None,
+    }
+    _model_name_re = re.compile(r"^[A-Za-z0-9._:-]{2,80}$")
+
+    def _safe_model(val: Any, default: str) -> str:
+        s = str(val or "").strip()
+        return s if _model_name_re.fullmatch(s) else default
+
+    def _safe_opt_int(val: Any, lo: int, hi: int) -> int | None:
+        if val is None or val == "":
+            return None
+        try:
+            n = int(val)
+        except (TypeError, ValueError):
+            return None
+        return max(lo, min(hi, n))
+
+    def _snapshot_sync_state() -> dict[str, Any]:
+        with sync_state_lock:
+            return dict(sync_state)
+
+    def _update_sync_progress(info: dict[str, Any]) -> None:
+        with sync_state_lock:
+            sync_state["stage"] = str(info.get("stage") or sync_state["stage"])
+            sync_state["message"] = str(info.get("message") or "")
+            sync_state["done"] = int(info.get("done") or 0)
+            sync_state["total"] = int(info.get("total") or 0)
+            if "engine" in info:
+                sync_state["engine"] = str(info.get("engine") or "")
 
     class GraphRequestHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -147,34 +195,116 @@ def create_graph_server(
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Cross-origin sync rejected"})
                     return
             if not sync_lock.acquire(blocking=False):
-                self._send_json(HTTPStatus.CONFLICT, {"error": "Sync already in progress"})
+                self._send_json(HTTPStatus.CONFLICT, {"error": "Sync already in progress", "status": _snapshot_sync_state()})
                 return
-            try:
-                content_len = int(self.headers.get("Content-Length") or "0")
-                scan_stores = False
-                if 0 < content_len <= 8192:
-                    raw_body = self.rfile.read(content_len)
+
+            content_len = int(self.headers.get("Content-Length") or "0")
+            scan_stores = False
+            per_project: int | None = None
+            limit: int | None = None
+            summarizer = "none"
+            agy_model = DEFAULT_AGY_MODEL
+            gemini_model = DEFAULT_GEMINI_API_MODEL
+            max_summarize = 5
+            async_job = False
+            if 0 < content_len <= 8192:
+                raw_body = self.rfile.read(content_len)
+                try:
+                    body_obj = json.loads(raw_body.decode("utf-8"))
+                    if isinstance(body_obj, dict):
+                        scan_stores = bool(body_obj.get("scan_stores", False))
+                        per_project = _safe_opt_int(body_obj.get("per_project"), 1, 50)
+                        limit = _safe_opt_int(body_obj.get("limit"), 1, 100)
+                        raw_sum = str(body_obj.get("summarizer") or "none").strip().lower()
+                        if raw_sum in VALID_SYNC_SUMMARIZERS:
+                            summarizer = raw_sum
+                        agy_model = _safe_model(body_obj.get("agy_model"), DEFAULT_AGY_MODEL)
+                        gemini_model = _safe_model(body_obj.get("gemini_model"), DEFAULT_GEMINI_API_MODEL)
+                        ms = _safe_opt_int(body_obj.get("max_summarize"), 1, 25)
+                        if ms is not None:
+                            max_summarize = ms
+                        async_job = bool(body_obj.get("async_job", False))
+                except Exception:
+                    pass
+
+            job_id = secrets.token_hex(8)
+            with sync_state_lock:
+                sync_state.update(
+                    {
+                        "running": True,
+                        "job_id": job_id,
+                        "stage": "starting",
+                        "message": "Starting memory sync…",
+                        "done": 0,
+                        "total": 0,
+                        "engine": summarizer,
+                        "started_at": utc_now_iso(),
+                        "finished_at": None,
+                        "result": None,
+                        "error": None,
+                    }
+                )
+
+            def _execute_sync() -> dict[str, Any]:
+                try:
+                    res = run_sync(
+                        config,
+                        scan_stores=scan_stores,
+                        per_project=per_project,
+                        limit=limit,
+                        summarizer=summarizer,
+                        agy_model=agy_model,
+                        gemini_model=gemini_model,
+                        max_summarize=max_summarize,
+                        publish=True,
+                        sync_kg=True,
+                        export_offline=False,
+                        include_pilot=include_pilot,
+                        palace_dir=palace_dir,
+                        query_mempalace=query_mempalace,
+                        progress_cb=_update_sync_progress,
+                    )
+                    with sync_state_lock:
+                        sync_state["running"] = False
+                        sync_state["stage"] = "done"
+                        sync_state["finished_at"] = utc_now_iso()
+                        sync_state["result"] = res
+                        sync_state["error"] = None
+                    return res
+                except Exception as exc:  # pragma: no cover - defensive runtime guard
+                    with sync_state_lock:
+                        sync_state["running"] = False
+                        sync_state["stage"] = "error"
+                        sync_state["finished_at"] = utc_now_iso()
+                        sync_state["error"] = str(exc)
+                    raise
+                finally:
+                    sync_lock.release()
+
+            if async_job:
+                def _bg_worker() -> None:
                     try:
-                        body_obj = json.loads(raw_body.decode("utf-8"))
-                        if isinstance(body_obj, dict):
-                            scan_stores = bool(body_obj.get("scan_stores", False))
+                        _execute_sync()
                     except Exception:
                         pass
-                res = run_sync(
-                    config,
-                    scan_stores=scan_stores,
-                    publish=True,
-                    sync_kg=True,
-                    export_offline=False,
-                    include_pilot=include_pilot,
-                    palace_dir=palace_dir,
-                    query_mempalace=query_mempalace,
+
+                threading.Thread(target=_bg_worker, name=f"sync-{job_id}", daemon=True).start()
+                self._send_json(
+                    HTTPStatus.ACCEPTED,
+                    {
+                        "ok": True,
+                        "started": True,
+                        "job_id": job_id,
+                        "status": _snapshot_sync_state(),
+                    },
                 )
+                return
+
+            try:
+                res = _execute_sync()
                 self._send_json(200, res)
             except Exception as exc:  # pragma: no cover - defensive runtime guard
                 self._send_json(500, {"ok": False, "error": str(exc)})
-            finally:
-                sync_lock.release()
 
         do_PUT = _reject_write
         do_DELETE = _reject_write
@@ -219,6 +349,13 @@ def create_graph_server(
                 )
                 html = render_showcase_html(payload, mode="live")
                 self._send_bytes(200, "text/html; charset=utf-8", html.encode("utf-8"))
+                return
+
+            if path == "/api/sync/status":
+                if not allow_sync:
+                    self._send_json(404, {"error": "Sync disabled"})
+                    return
+                self._send_json(200, _snapshot_sync_state())
                 return
 
             if path == "/api/graph":

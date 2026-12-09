@@ -31,6 +31,11 @@ from archiver.adapters import StoreRoots  # noqa: E402
 from archiver.graph_server import export_graph_html, serve_graph  # noqa: E402
 from archiver.graph_ui import VALID_LAYOUTS, VALID_SKINS  # noqa: E402
 from archiver.kg_sync import sync_knowledge_graph  # noqa: E402
+from archiver.summarizer import (  # noqa: E402
+    DEFAULT_AGY_MODEL,
+    DEFAULT_GEMINI_API_MODEL,
+    VALID_SYNC_SUMMARIZERS,
+)
 from archiver.sync_ops import run_sync  # noqa: E402
 from archiver.pipeline import (  # noqa: E402
     ArchiveConfig,
@@ -239,6 +244,7 @@ def _print_sync_kg(res: dict) -> None:
 
 def _print_sync(res: dict) -> None:
     imp = res.get("import") or {}
+    sm = res.get("summarize") or {}
     pub = res.get("publish") or {}
     kg = res.get("kg") or {}
     print(
@@ -251,6 +257,14 @@ def _print_sync(res: dict) -> None:
             f"{imp.get('title_only_updated', 0)} title updated | "
             f"{imp.get('content_changed', 0)} content changed | "
             f"{imp.get('unchanged', 0)} unchanged"
+        )
+    if sm.get("mode") and sm.get("mode") != "none":
+        fb_note = f" | fallback={sm.get('fallback_count')}" if sm.get("fallback_count") else ""
+        cap_note = f" | capped={sm.get('skipped_cap')}" if sm.get("skipped_cap") else ""
+        print(
+            f"  Summarize  : mode={sm.get('mode')} | +{sm.get('succeeded', 0)}/{sm.get('attempted', 0)} "
+            f"(agy={sm.get('via_agy', 0)}, gemini-api={sm.get('via_gemini_api', 0)}, failed={sm.get('failed', 0)})"
+            f"{fb_note}{cap_note}"
         )
     print(
         f"  Publish    : +{pub.get('added', 0)} added | {pub.get('updated', 0)} updated | "
@@ -368,6 +382,15 @@ def main(argv: list[str] | None = None) -> int:
     p_sync.add_argument("--scan-stores", action="store_true", help="Also scan Antigravity/Codex/Claude stores to normalize new or updated sessions")
     p_sync.add_argument("--limit", type=int, help="Max sessions to normalize when --scan-stores is set")
     p_sync.add_argument("--per-project", type=int, help="Max sessions per project when --scan-stores is set")
+    p_sync.add_argument(
+        "--summarizer",
+        choices=list(VALID_SYNC_SUMMARIZERS),
+        default="none",
+        help="Auto-summarize pending sessions: auto (Priority 1: agy Hydrogen -> Priority 2: Gemini API), agy, gemini-api, or none (default: none)",
+    )
+    p_sync.add_argument("--agy-model", default=DEFAULT_AGY_MODEL, help=f"Antigravity CLI model for agy/auto (default: {DEFAULT_AGY_MODEL})")
+    p_sync.add_argument("--gemini-model", default=DEFAULT_GEMINI_API_MODEL, help=f"Gemini API fallback model (default: {DEFAULT_GEMINI_API_MODEL})")
+    p_sync.add_argument("--max-summarize", type=int, default=10, help="Max pending sessions to summarize in one sync run (default: 10)")
     p_sync.add_argument("--export-graph", action="store_true", help="Also refresh offline archive/graph.html + graph-docs.html")
     p_sync.add_argument("--include-pilot", action="store_true", help="Include archive_pilot wing when exporting offline graph")
     p_sync.add_argument("--palace-dir", help="Override MemPalace directory (default: <workspace>/palace)")
@@ -545,6 +568,10 @@ def main(argv: list[str] | None = None) -> int:
             scan_stores=args.scan_stores,
             limit=args.limit,
             per_project=args.per_project,
+            summarizer=args.summarizer,
+            agy_model=args.agy_model,
+            gemini_model=args.gemini_model,
+            max_summarize=args.max_summarize,
             publish=True,
             sync_kg=True,
             export_offline=args.export_graph,

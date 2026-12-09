@@ -1,17 +1,28 @@
 """Idempotent on-demand synchronization workflow for CLI, Windows launchers, and live Graph Explorer."""
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .db import ArchiveDB
 from .kg_sync import sync_knowledge_graph
 from .pipeline import (
     ArchiveConfig,
+    _persist_summary,
     generate_report,
     run_import,
     run_publish,
+)
+from .summarizer import (
+    DEFAULT_AGY_MODEL,
+    DEFAULT_GEMINI_API_MODEL,
+    VALID_SYNC_SUMMARIZERS,
+    load_schema,
+    summarize_batch_with_agy,
+    summarize_with_auto,
+    summarize_with_gemini_api,
 )
 
 
@@ -30,6 +41,188 @@ def _list_tracked_projects(db_path: Path) -> list[str]:
     return seen
 
 
+def _summarize_pending_sessions(
+    config: ArchiveConfig,
+    *,
+    summarizer: str,
+    agy_model: str,
+    gemini_model: str,
+    max_summarize: int,
+    sources: list[str] | None,
+    projects: list[str] | None,
+    agy_bin: str | None = None,
+    gemini_api_key: str | None = None,
+    progress_cb: Callable[[dict[str, Any]], None] | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+    """Summarize pending normalized/failed sessions using Priority 1 `agy` (Hydrogen) -> Priority 2 `gemini-api`."""
+    stats: dict[str, Any] = {
+        "mode": summarizer,
+        "agy_model": agy_model,
+        "gemini_model": gemini_model,
+        "pending_found": 0,
+        "attempted": 0,
+        "succeeded": 0,
+        "via_agy": 0,
+        "via_gemini_api": 0,
+        "fallback_count": 0,
+        "failed": 0,
+        "skipped_cap": 0,
+    }
+    warnings: list[str] = []
+    if summarizer == "none" or not config.db_path.is_file():
+        return stats, warnings
+
+    schema = load_schema(config.schema_path)
+    with ArchiveDB(config.db_path) as db:
+        rows = db.query_sessions(
+            sources=sources,
+            projects=projects,
+            statuses=["normalized", "failed"],
+            include_subagents=True,
+        )
+        eligible: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
+        for row in rows:
+            t_ref = row.get("transcript_ref")
+            if not t_ref or not Path(t_ref).is_file():
+                continue
+            if row.get("summarized_content_sha256") == row.get("content_sha256") and row.get("summary_json_ref"):
+                continue
+            try:
+                turns = json.loads(Path(t_ref).read_text(encoding="utf-8"))
+            except Exception as exc:
+                warnings.append(f"Skipping unreadable transcript {row['session_key']}: {exc}")
+                continue
+            if not isinstance(turns, list) or not turns:
+                continue
+            eligible.append((row, turns))
+
+        stats["pending_found"] = len(eligible)
+        if not eligible:
+            return stats, warnings
+
+        cap = int(max_summarize) if max_summarize and max_summarize > 0 else len(eligible)
+        if len(eligible) > cap:
+            stats["skipped_cap"] = len(eligible) - cap
+            eligible = eligible[:cap]
+
+        total = len(eligible)
+        stats["attempted"] = total
+        done = 0
+
+        def _emit(msg: str, engine: str = "") -> None:
+            if progress_cb:
+                progress_cb(
+                    {
+                        "stage": "summarize",
+                        "message": msg,
+                        "done": done,
+                        "total": total,
+                        "engine": engine,
+                    }
+                )
+
+        # Batch up to 5 sessions per `agy` call to amortize CLI bootstrap time (~6s/session vs ~25s/session)
+        chunk_size = 5
+        agy_unavailable_reason: str | None = None
+
+        for offset in range(0, total, chunk_size):
+            chunk = eligible[offset : offset + chunk_size]
+            completed_keys: set[str] = set()
+
+            if summarizer in ("auto", "agy") and len(chunk) > 1 and agy_unavailable_reason is None:
+                _emit(
+                    f"Summarizing batch {done + 1}-{min(total, done + len(chunk))}/{total} via agy ({agy_model})…",
+                    engine="agy",
+                )
+                try:
+                    batch_out = summarize_batch_with_agy(
+                        chunk,
+                        model=agy_model,
+                        schema=schema,
+                        agy_bin=agy_bin,
+                    )
+                    for row, _ in chunk:
+                        skey = row["session_key"]
+                        if skey not in batch_out:
+                            continue
+                        sobj, red_applied, red_notes = batch_out[skey]
+                        _persist_summary(
+                            db,
+                            row,
+                            sobj,
+                            redacted=red_applied,
+                            redaction_notes=red_notes,
+                            summarizer_mode="agy",
+                            summarizer_model=agy_model,
+                        )
+                        completed_keys.add(skey)
+                        stats["succeeded"] += 1
+                        stats["via_agy"] += 1
+                        done += 1
+                except Exception as exc:
+                    agy_unavailable_reason = str(exc)
+                    if summarizer == "agy":
+                        warnings.append(f"agy batch failed ({agy_model}): {exc}")
+                    else:
+                        warnings.append(f"agy fallback to Gemini API ({gemini_model}): {exc}")
+
+            for row, turns in chunk:
+                skey = row["session_key"]
+                if skey in completed_keys:
+                    continue
+                eff_mode = "gemini-api" if (summarizer == "auto" and agy_unavailable_reason is not None) else summarizer
+                engine_lbl = f"agy ({agy_model})" if eff_mode in ("auto", "agy") else f"Gemini API ({gemini_model})"
+                _emit(f"Summarizing {done + 1}/{total} via {engine_lbl}…", engine=eff_mode)
+                try:
+                    if eff_mode == "gemini-api" and summarizer == "auto" and agy_unavailable_reason is not None:
+                        sobj, red_applied, red_notes = summarize_with_gemini_api(
+                            row,
+                            turns,
+                            model=gemini_model,
+                            schema=schema,
+                            api_key=gemini_api_key,
+                        )
+                        used_engine, used_model, fb_reason = "gemini-api", gemini_model, agy_unavailable_reason
+                    else:
+                        sobj, red_applied, red_notes, used_engine, used_model, fb_reason = summarize_with_auto(
+                            row,
+                            turns,
+                            summarizer=eff_mode,
+                            agy_model=agy_model,
+                            gemini_model=gemini_model,
+                            schema=schema,
+                            agy_bin=agy_bin,
+                            gemini_api_key=gemini_api_key,
+                        )
+                        if fb_reason and agy_unavailable_reason is None:
+                            agy_unavailable_reason = fb_reason
+                            warnings.append(f"agy fallback to Gemini API ({gemini_model}): {fb_reason}")
+
+                    _persist_summary(
+                        db,
+                        row,
+                        sobj,
+                        redacted=red_applied,
+                        redaction_notes=red_notes,
+                        summarizer_mode=used_engine,
+                        summarizer_model=used_model,
+                    )
+                    stats["succeeded"] += 1
+                    if used_engine == "agy":
+                        stats["via_agy"] += 1
+                    else:
+                        stats["via_gemini_api"] += 1
+                    if fb_reason:
+                        stats["fallback_count"] += 1
+                except Exception as exc:
+                    db.update_fields(skey, status="failed", last_error=str(exc))
+                    stats["failed"] += 1
+                    warnings.append(f"Summarize failed for {skey}: {exc}")
+                done += 1
+
+    return stats, warnings
+
+
 def run_sync(
     config: ArchiveConfig,
     *,
@@ -39,30 +232,41 @@ def run_sync(
     scan_stores: bool = False,
     limit: int | None = None,
     per_project: int | None = None,
+    summarizer: str = "none",
+    agy_model: str = DEFAULT_AGY_MODEL,
+    gemini_model: str = DEFAULT_GEMINI_API_MODEL,
+    max_summarize: int = 10,
+    agy_bin: str | None = None,
+    gemini_api_key: str | None = None,
     publish: bool = True,
     sync_kg: bool = True,
     export_offline: bool = False,
     include_pilot: bool = False,
     palace_dir: Path | None = None,
     query_mempalace: bool = True,
+    progress_cb: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
-    """Run an idempotent, crash-safe sync across local SQLite, MemPalace drawers, Temporal KG, and reports.
+    """Run an idempotent, crash-safe sync across SQLite, auto-summarizer, MemPalace drawers, Temporal KG & reports.
 
-    By default (``scan_stores=False``) this executes in ~1-2 seconds:
-      1. Publishes any ``summary_ready`` / ``publish_pending`` / title-updated drawers to MemPalace.
-      2. Extracts new Temporal KG triples & cross-wing tunnels via ``sync_knowledge_graph``.
-      3. Rebuilds ``INDEX.md`` and ``reports/latest-report.{md,json}``.
-      4. Optionally re-exports offline ``archive/graph.html`` + ``archive/graph-docs.html``.
-
-    Pass ``scan_stores=True`` (e.g. ``Sync-Memory.ps1 -ScanStores -Projects ...``) to also scan
-    Antigravity/Codex/Claude stores and normalize newly added or updated sessions.
+    When ``summarizer`` is ``"auto"`` (Priority 1: headless ``agy`` Hydrogen -> Priority 2: Gemini API fallback),
+    ``"agy"``, or ``"gemini-api"``, any pending unsummarized sessions (capped by ``max_summarize``) are summarized
+    and persisted atomically before publishing to MemPalace and syncing Temporal KG triples/tunnels.
     """
+    sum_mode = (summarizer or "none").strip().lower()
+    if sum_mode not in VALID_SYNC_SUMMARIZERS:
+        raise ValueError(f"Unsupported sync summarizer: {summarizer!r}. Choose from {VALID_SYNC_SUMMARIZERS}")
+
     t0 = time.monotonic()
     warnings: list[str] = []
     target_projects: list[str] | None = list(projects) if projects else None
 
+    def _emit_stage(stage: str, message: str, done: int = 0, total: int = 0) -> None:
+        if progress_cb:
+            progress_cb({"stage": stage, "message": message, "done": done, "total": total})
+
     import_res: dict[str, Any] | None = None
     if scan_stores:
+        _emit_stage("scan", "Scanning Antigravity, Codex & Claude stores…")
         if not target_projects and not all_mapped:
             tracked = _list_tracked_projects(config.db_path)
             if tracked:
@@ -73,11 +277,26 @@ def run_sync(
             config,
             sources=sources,
             projects=target_projects,
+            include_needs_export=False,
             limit=limit,
             per_project=per_project,
             summarizer_mode="none",
             publish=False,
         )
+
+    sum_res, sum_warnings = _summarize_pending_sessions(
+        config,
+        summarizer=sum_mode,
+        agy_model=agy_model or DEFAULT_AGY_MODEL,
+        gemini_model=gemini_model or DEFAULT_GEMINI_API_MODEL,
+        max_summarize=max_summarize,
+        sources=sources,
+        projects=target_projects,
+        agy_bin=agy_bin,
+        gemini_api_key=gemini_api_key,
+        progress_cb=progress_cb,
+    )
+    warnings.extend(sum_warnings)
 
     pub_res: dict[str, Any] = {
         "added": 0,
@@ -88,6 +307,7 @@ def run_sync(
         "skipped": False,
     }
     if publish and query_mempalace:
+        _emit_stage("publish", "Publishing ready summaries to MemPalace…")
         if config.db_path.is_file():
             try:
                 pub_res = run_publish(config, sources=sources, projects=target_projects)
@@ -106,6 +326,7 @@ def run_sync(
         "skipped": False,
     }
     if sync_kg:
+        _emit_stage("kg", "Syncing Temporal KG triples & cross-wing tunnels…")
         try:
             kg_res = sync_knowledge_graph(
                 config,
@@ -123,6 +344,7 @@ def run_sync(
     indexed_total = 0
     total_sessions = 0
     if config.db_path.is_file():
+        _emit_stage("report", "Rebuilding archive reports & index…")
         report_res = generate_report(config)
         counts_obj = report_res.get("counts") or {}
         by_st = counts_obj.get("by_status") or {}
@@ -132,6 +354,7 @@ def run_sync(
 
     export_res: dict[str, Any] | None = None
     if export_offline:
+        _emit_stage("export", "Refreshing offline Graph Explorer & Docs HTML…")
         from .graph_server import export_graph_html
 
         export_res = export_graph_html(
@@ -143,7 +366,7 @@ def run_sync(
 
     elapsed = round(time.monotonic() - t0, 2)
     imp_counts = (import_res or {}).get("counts") or {}
-    return {
+    result = {
         "ok": True,
         "scan_stores": bool(scan_stores),
         "projects_scope": target_projects if target_projects is not None else ("all_mapped" if all_mapped else "tracked"),
@@ -157,6 +380,7 @@ def run_sync(
             "content_changed": int(imp_counts.get("content_changed", 0)),
             "unchanged": int(imp_counts.get("unchanged", 0)),
         },
+        "summarize": sum_res,
         "publish": {
             "added": int(pub_res.get("added", 0)),
             "updated": int(pub_res.get("updated", 0)),
@@ -179,3 +403,5 @@ def run_sync(
         } if export_res else None,
         "warnings": warnings,
     }
+    _emit_stage("done", f"Synced ({elapsed}s)")
+    return result

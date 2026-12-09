@@ -1160,6 +1160,43 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     </div>
   </div>
 
+  <div id="tune-sync-sec" class="tune-sec" style="display:none;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+      <strong style="font-family:var(--font-display);font-size:12px;color:var(--accent-text);">🔄 Sync &amp; Auto-Summarizer</strong>
+      <span id="sync-engine-badge" class="badge badge-accent">agy Hydrogen</span>
+    </div>
+    <div class="tune-row">
+      <div class="tune-row-head"><span>Summarizer Priority</span></div>
+      <select id="sync-engine" class="tune-select" title="Choose how new or pending sessions are summarized when clicking Sync">
+        <option value="auto">Auto: agy (Hydrogen) → Gemini API</option>
+        <option value="agy">Antigravity CLI Only (agy Hydrogen)</option>
+        <option value="gemini-api">Gemini API Only (gemini-2.5-flash)</option>
+        <option value="none">Fast Publish &amp; KG Only (No LLM)</option>
+      </select>
+    </div>
+    <div id="sync-agy-model-row" class="tune-row">
+      <div class="tune-row-head"><span>Antigravity Hydrogen Model</span></div>
+      <select id="sync-agy-model" class="tune-select" title="Hydrogen effort level for agy CLI">
+        <option value="gemini-4-hydrogen-low">gemini-4-hydrogen-low (Fastest)</option>
+        <option value="gemini-4-hydrogen-medium">gemini-4-hydrogen-medium (Balanced)</option>
+        <option value="gemini-4-hydrogen-high">gemini-4-hydrogen-high (Deep)</option>
+      </select>
+    </div>
+    <div class="tune-row">
+      <div class="tune-row-head"><span>Max New Chats Per Sync</span></div>
+      <select id="sync-max-sum" class="tune-select" title="Caps how many unsummarized chats one Sync click processes">
+        <option value="3">Up to 3 chats</option>
+        <option value="5">Up to 5 chats (Default)</option>
+        <option value="10">Up to 10 chats</option>
+        <option value="20">Up to 20 chats</option>
+      </select>
+    </div>
+    <label class="tune-check" title="Also check the latest 2 chats per tracked project across Antigravity, Codex, and Claude">
+      <span>Scan latest chats on Sync</span>
+      <input id="sync-scan-stores" type="checkbox" checked />
+    </label>
+  </div>
+
   <div class="tune-sec" style="display:flex;flex-direction:row;gap:6px;">
     <button id="btn-export-png" type="button" class="btn" style="flex:1;justify-content:center;" title="Download current canvas snapshot as PNG">📷 Save PNG</button>
     <button id="btn-refresh" type="button" class="btn" style="display:none;flex:1;justify-content:center;" title="Reload live data from SQLite &amp; MemPalace">↻ Refresh</button>
@@ -1299,6 +1336,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const btnRefresh = document.getElementById('btn-refresh');
   const btnSync = document.getElementById('btn-sync');
   const syncToastEl = document.getElementById('sync-toast');
+  const tuneSyncSec = document.getElementById('tune-sync-sec');
+  const syncEngineBadge = document.getElementById('sync-engine-badge');
+  const syncEngineEl = document.getElementById('sync-engine');
+  const syncAgyModelRow = document.getElementById('sync-agy-model-row');
+  const syncAgyModelEl = document.getElementById('sync-agy-model');
+  const syncMaxSumEl = document.getElementById('sync-max-sum');
+  const syncScanStoresEl = document.getElementById('sync-scan-stores');
   const btnHop = document.getElementById('btn-hop');
   const btnEntities = document.getElementById('btn-entities');
   const btnTasks = document.getElementById('btn-tasks');
@@ -1391,6 +1435,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     btnRefresh.style.display = 'inline-flex';
     if (btnSync && BOOT.syncEnabled && BOOT.syncToken) {
       btnSync.style.display = 'inline-flex';
+      if (tuneSyncSec) tuneSyncSec.style.display = 'flex';
     }
   } else {
     modePill.textContent = 'OFFLINE';
@@ -1474,6 +1519,17 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const VALID_OBS_STYLES = new Set(['midnight', 'charcoal', 'project']);
   const VALID_OBS_GROUPBY = new Set(['role', 'project', 'source', 'status']);
   const tuneState = { ...DEFAULT_TUNE };
+  const DEFAULT_SYNC_PREFS = Object.freeze({
+    summarizer: 'auto',
+    agyModel: 'gemini-4-hydrogen-low',
+    geminiModel: 'gemini-2.5-flash',
+    scanStores: true,
+    perProject: 2,
+    maxSummarize: 5,
+  });
+  const VALID_SYNC_ENGINES = new Set(['auto', 'agy', 'gemini-api', 'none']);
+  const VALID_AGY_MODELS = new Set(['gemini-4-hydrogen-low', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high']);
+  const syncPrefs = { ...DEFAULT_SYNC_PREFS };
 
   // Camera state (preserved across skin switches!)
   let rotY = 0.35, rotX = 0.22, targetRotY = 0.35, targetRotX = 0.22;
@@ -7024,6 +7080,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       kinds: Array.from(filterState.kinds),
       userOffsets: serializeOffsets(),
       tune: { ...tuneState },
+      syncPrefs: { ...syncPrefs },
     };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -7147,7 +7204,15 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (Number.isFinite(Number(st.obsRepel))) tuneState.obsRepel = Math.max(0.35, Math.min(2.2, Number(st.obsRepel)));
         if (Number.isFinite(Number(st.obsDist))) tuneState.obsDist = Math.max(0.5, Math.min(1.9, Number(st.obsDist)));
       }
+      if (saved.syncPrefs && typeof saved.syncPrefs === 'object') {
+        const sp = saved.syncPrefs;
+        if (typeof sp.summarizer === 'string' && VALID_SYNC_ENGINES.has(sp.summarizer)) syncPrefs.summarizer = sp.summarizer;
+        if (typeof sp.agyModel === 'string' && VALID_AGY_MODELS.has(sp.agyModel)) syncPrefs.agyModel = sp.agyModel;
+        if (typeof sp.scanStores === 'boolean') syncPrefs.scanStores = sp.scanStores;
+        if (Number.isFinite(Number(sp.maxSummarize))) syncPrefs.maxSummarize = Math.max(1, Math.min(20, Number(sp.maxSummarize)));
+      }
     }
+    syncSyncPrefsUI();
     syncTuneUI();
     syncLabelsBtn();
     syncEntitiesBtn();
@@ -8539,7 +8604,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   });
 
   let syncToastTimer = null;
-  function showSyncToast(msg, kind) {
+  function showSyncToast(msg, kind, sticky) {
     if (!syncToastEl) return;
     syncToastEl.textContent = msg;
     syncToastEl.classList.remove('is-warn', 'is-err');
@@ -8547,8 +8612,67 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     else if (kind === 'err') syncToastEl.classList.add('is-err');
     syncToastEl.classList.add('visible');
     clearTimeout(syncToastTimer);
-    syncToastTimer = setTimeout(() => syncToastEl.classList.remove('visible'), 4600);
+    if (!sticky) {
+      syncToastTimer = setTimeout(() => syncToastEl.classList.remove('visible'), 5600);
+    }
   }
+
+  function syncSyncPrefsUI() {
+    if (syncEngineEl) syncEngineEl.value = syncPrefs.summarizer;
+    if (syncAgyModelEl) syncAgyModelEl.value = syncPrefs.agyModel;
+    if (syncMaxSumEl) syncMaxSumEl.value = String(syncPrefs.maxSummarize);
+    if (syncScanStoresEl) syncScanStoresEl.checked = Boolean(syncPrefs.scanStores);
+    const usesAgy = syncPrefs.summarizer === 'auto' || syncPrefs.summarizer === 'agy';
+    if (syncAgyModelRow) syncAgyModelRow.style.display = usesAgy ? 'flex' : 'none';
+    if (syncEngineBadge) {
+      syncEngineBadge.textContent = syncPrefs.summarizer === 'auto'
+        ? 'agy → Gemini'
+        : (syncPrefs.summarizer === 'agy' ? 'agy Hydrogen' : (syncPrefs.summarizer === 'gemini-api' ? 'Gemini API' : 'Fast Only'));
+    }
+    if (btnSync) {
+      const modeDesc = syncPrefs.summarizer === 'auto'
+        ? `Auto-summarize via agy (${syncPrefs.agyModel}) with Gemini API fallback`
+        : (syncPrefs.summarizer === 'agy'
+          ? `Summarize via agy (${syncPrefs.agyModel})`
+          : (syncPrefs.summarizer === 'gemini-api' ? 'Summarize via Gemini API (gemini-2.5-flash)' : 'Fast publish + Temporal KG only'));
+      btnSync.title = `Sync memory (${modeDesc}) — customize engine in ⚙ Studio`;
+    }
+  }
+
+  if (syncEngineEl) {
+    syncEngineEl.addEventListener('change', () => {
+      if (VALID_SYNC_ENGINES.has(syncEngineEl.value)) {
+        syncPrefs.summarizer = syncEngineEl.value;
+        syncSyncPrefsUI();
+        scheduleSaveState();
+      }
+    });
+  }
+  if (syncAgyModelEl) {
+    syncAgyModelEl.addEventListener('change', () => {
+      if (VALID_AGY_MODELS.has(syncAgyModelEl.value)) {
+        syncPrefs.agyModel = syncAgyModelEl.value;
+        syncSyncPrefsUI();
+        scheduleSaveState();
+      }
+    });
+  }
+  if (syncMaxSumEl) {
+    syncMaxSumEl.addEventListener('change', () => {
+      const v = parseInt(syncMaxSumEl.value, 10);
+      if (Number.isFinite(v)) {
+        syncPrefs.maxSummarize = Math.max(1, Math.min(20, v));
+        scheduleSaveState();
+      }
+    });
+  }
+  if (syncScanStoresEl) {
+    syncScanStoresEl.addEventListener('change', () => {
+      syncPrefs.scanStores = Boolean(syncScanStoresEl.checked);
+      scheduleSaveState();
+    });
+  }
+  syncSyncPrefsUI();
 
   async function reloadLiveGraph() {
     const resp = await fetch('/api/graph');
@@ -8562,6 +8686,30 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     return fresh;
   }
 
+  async function finishLiveSyncUI(data) {
+    const fresh = await reloadLiveGraph();
+    const sm = data.summarize || {};
+    const pub = data.publish || {};
+    const kg = data.kg || {};
+    const pubDelta = (pub.added || 0) + (pub.updated || 0) + (pub.reconciled || 0);
+    const nodeCnt = fresh && fresh.counts ? fresh.counts.nodes : NODES.filter(n => !n._atomicLeaf).length;
+    const parts = [`Synced ✓ (${data.duration_sec || 0}s)`];
+    if (sm.succeeded > 0) {
+      const via = [];
+      if (sm.via_agy > 0) via.push(`agy:${sm.via_agy}`);
+      if (sm.via_gemini_api > 0) via.push(`gemini:${sm.via_gemini_api}`);
+      parts.push(`Sum +${sm.succeeded}${via.length ? ' (' + via.join(', ') + ')' : ''}`);
+    }
+    parts.push(`Pub +${pubDelta}`);
+    parts.push(`KG +${kg.triples_added || 0}`);
+    parts.push(`Tunnels +${kg.tunnels_added || 0}`);
+    parts.push(`${nodeCnt} base nodes`);
+    if (data.awaiting_summary > 0) parts.push(`${data.awaiting_summary} awaiting summary`);
+    const warn = !kg.mempalace_available || (pub.failed || 0) > 0 || (sm.failed || 0) > 0 || (sm.fallback_count || 0) > 0;
+    showSyncToast(parts.join(' · '), warn ? 'warn' : 'ok', false);
+    return data;
+  }
+
   let syncInFlight = false;
   async function runLiveSync() {
     if (!isLive || !BOOT.syncEnabled || !BOOT.syncToken || syncInFlight) return null;
@@ -8570,38 +8718,63 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       btnSync.disabled = true;
       btnSync.textContent = '⟳ Syncing…';
     }
+    showSyncToast(
+      syncPrefs.scanStores
+        ? `⟳ Scanning stores & auto-summarizing (${syncPrefs.summarizer === 'auto' ? 'agy Hydrogen → Gemini API' : syncPrefs.summarizer})…`
+        : '⟳ Syncing MemPalace & Temporal KG…',
+      'ok',
+      true
+    );
     try {
+      const reqPayload = {
+        async_job: true,
+        scan_stores: Boolean(syncPrefs.scanStores),
+        per_project: syncPrefs.scanStores ? syncPrefs.perProject : null,
+        summarizer: syncPrefs.summarizer,
+        agy_model: syncPrefs.agyModel,
+        gemini_model: syncPrefs.geminiModel,
+        max_summarize: syncPrefs.maxSummarize,
+      };
       const resp = await fetch('/api/sync', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'X-Sync-Token': BOOT.syncToken,
         },
-        body: JSON.stringify({ scan_stores: false }),
+        body: JSON.stringify(reqPayload),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) {
-        showSyncToast('Sync failed: ' + (data.error || ('HTTP ' + resp.status)), 'err');
+        showSyncToast('Sync failed: ' + (data.error || ('HTTP ' + resp.status)), 'err', false);
         return null;
       }
-      const fresh = await reloadLiveGraph();
-      const pub = data.publish || {};
-      const kg = data.kg || {};
-      const pubDelta = (pub.added || 0) + (pub.updated || 0) + (pub.reconciled || 0);
-      const nodeCnt = fresh && fresh.counts ? fresh.counts.nodes : NODES.filter(n => !n._atomicLeaf).length;
-      const parts = [
-        `Synced ✓ (${data.duration_sec || 0}s)`,
-        `Pub +${pubDelta}`,
-        `KG +${kg.triples_added || 0}`,
-        `Tunnels +${kg.tunnels_added || 0}`,
-        `${nodeCnt} base nodes`,
-      ];
-      if (data.awaiting_summary > 0) parts.push(`${data.awaiting_summary} awaiting summary`);
-      const warn = !kg.mempalace_available || (pub.failed || 0) > 0;
-      showSyncToast(parts.join(' · '), warn ? 'warn' : 'ok');
-      return data;
+      if (resp.status === 202 && data.started) {
+        const targetJobId = data.job_id;
+        while (true) {
+          await new Promise(r => setTimeout(r, 950));
+          const stResp = await fetch('/api/sync/status');
+          if (!stResp.ok) throw new Error('Sync status HTTP ' + stResp.status);
+          const st = await stResp.json();
+          if (targetJobId && st.job_id && st.job_id !== targetJobId) break;
+          if (st.running) {
+            const prog = st.total > 0 ? ` (${st.done}/${st.total})` : '';
+            showSyncToast('⟳ ' + (st.message || ('Syncing: ' + st.stage)) + prog, 'ok', true);
+            continue;
+          }
+          if (st.error) {
+            showSyncToast('Sync failed: ' + st.error, 'err', false);
+            return null;
+          }
+          if (st.result) {
+            return await finishLiveSyncUI(st.result);
+          }
+          break;
+        }
+        return null;
+      }
+      return await finishLiveSyncUI(data);
     } catch (err) {
-      showSyncToast('Sync error: ' + String(err && err.message ? err.message : err), 'err');
+      showSyncToast('Sync error: ' + String(err && err.message ? err.message : err), 'err', false);
       return null;
     } finally {
       syncInFlight = false;

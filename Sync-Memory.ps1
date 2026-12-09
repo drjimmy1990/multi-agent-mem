@@ -2,8 +2,12 @@
 param(
     [string[]]$Projects,
     [switch]$AllMapped,
-    [switch]$ScanStores,
-    [int]$PerProject = 0,
+    [switch]$Fast,
+    [ValidateSet('auto', 'agy', 'gemini-api', 'none')][string]$Summarizer = 'auto',
+    [string]$AgyModel = 'gemini-4-hydrogen-low',
+    [string]$GeminiModel = 'gemini-2.5-flash',
+    [int]$MaxSummarize = 10,
+    [int]$PerProject = 3,
     [switch]$SkipExport,
     [ValidateRange(1024, 65535)][int]$McpPort = 8765
 )
@@ -18,13 +22,28 @@ if (-not (Test-Path $Py)) {
     exit 1
 }
 
+$effSummarizer = if ($Fast) { 'none' } else { $Summarizer }
+$scanStores = -not $Fast
+
 Write-Host ''
 Write-Host '============================================================' -ForegroundColor Cyan
 Write-Host '  Multi-Agent Memory Sync (SQLite + MemPalace + Temporal KG)' -ForegroundColor Cyan
+if ($effSummarizer -ne 'none') {
+    Write-Host "  Summarizer : $effSummarizer (Priority 1: agy $AgyModel -> Fallback: Gemini API $GeminiModel)" -ForegroundColor DarkCyan
+} else {
+    Write-Host '  Mode       : Fast (Publish + Temporal KG + Offline Graph only)' -ForegroundColor DarkCyan
+}
 Write-Host '============================================================' -ForegroundColor Cyan
 
-$argsList = @($Cli, 'sync', '--mcp-url', "http://127.0.0.1:$McpPort/mcp")
-if ($ScanStores) { $argsList += '--scan-stores' }
+$argsList = @(
+    $Cli, 'sync',
+    '--mcp-url', "http://127.0.0.1:$McpPort/mcp",
+    '--summarizer', $effSummarizer,
+    '--agy-model', $AgyModel,
+    '--gemini-model', $GeminiModel,
+    '--max-summarize', "$MaxSummarize"
+)
+if ($scanStores) { $argsList += '--scan-stores' }
 if ($AllMapped) { $argsList += '--all-mapped' }
 if ($Projects -and $Projects.Count -gt 0) {
     $argsList += '--project'

@@ -18,6 +18,7 @@ import sqlite3
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from urllib.error import HTTPError
@@ -775,6 +776,9 @@ class TestSessionArchive(unittest.TestCase):
             'id="time-from-slider"',
             'id="dual-range-fill"',
             'data-date-preset="7"',
+            'id="sync-engine"',
+            'id="sync-agy-model"',
+            'id="sync-scan-stores"',
             'id="insp-copy-brief"',
             'z-index: 9500',
             'memory_graph_state_v1',
@@ -997,6 +1001,33 @@ class TestSessionArchive(unittest.TestCase):
                 sync_data = json.loads(resp.read().decode("utf-8"))
                 self.assertTrue(sync_data["ok"])
                 self.assertEqual(sync_data["total_sessions"], 6)
+
+            # POST /api/sync with async_job=true -> 202 Accepted + GET /api/sync/status completes cleanly
+            req_async = Request(
+                f"{sbase}/api/sync",
+                data=b'{"scan_stores":false,"summarizer":"none","async_job":true}',
+                method="POST",
+                headers={"Content-Type": "application/json", "X-Sync-Token": token},
+            )
+            with urlopen(req_async, timeout=10) as resp:
+                self.assertEqual(resp.status, 202)
+                started_data = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(started_data["ok"])
+                self.assertTrue(started_data["started"])
+                job_id = started_data["job_id"]
+            st_final = None
+            for _ in range(40):
+                with urlopen(f"{sbase}/api/sync/status", timeout=5) as sresp:
+                    self.assertEqual(sresp.status, 200)
+                    st = json.loads(sresp.read().decode("utf-8"))
+                    if st.get("job_id") == job_id and not st.get("running"):
+                        st_final = st
+                        break
+                time.sleep(0.05)
+            self.assertIsNotNone(st_final)
+            assert st_final is not None
+            self.assertEqual(st_final["stage"], "done")
+            self.assertTrue(st_final["result"]["ok"])
         finally:
             sync_server.shutdown()
             sync_server.server_close()
@@ -1056,6 +1087,120 @@ class TestSessionArchive(unittest.TestCase):
         run2 = sync_knowledge_graph(self.config, dry_run=False, palace_dir=palace_dir, client=fake_mp)  # type: ignore[arg-type]
         self.assertEqual(run2["triples_added"], 0)
         self.assertEqual(run2["triples_skipped_existing"], run1["triples_added"])
+
+    def test_09_auto_summarizer_agy_priority_and_gemini_fallback(self) -> None:
+        from unittest.mock import patch
+        from archiver.sync_ops import run_sync
+
+        # Import sessions with summarizer="none" so they land in status="normalized"
+        imp = run_import(
+            self.config,
+            projects=[self.TEST_WING],
+            summarizer_mode="none",
+            publish=False,
+        )
+        self.assertGreaterEqual(imp["counts"]["normalized_new"], 3)
+
+        with ArchiveDB(self.config.db_path) as db:
+            pending_rows = db.query_sessions(statuses=["normalized"], include_subagents=True)
+        self.assertGreaterEqual(len(pending_rows), 3)
+        k1 = pending_rows[0]["session_key"]
+        k2 = pending_rows[1]["session_key"]
+        k3 = pending_rows[2]["session_key"]
+
+        def _fake_summary_dict(skey: str, tag: str) -> dict:
+            return {
+                "session_key": skey,
+                "suggested_title": None,
+                "summary": f"ملخص تجريبي ({tag}): تم تنفيذ الاختبار والتحقق منه بنجاح.",
+                "outcomes": [f"اكتمل اختبار {tag}."],
+                "decisions": [],
+                "open_items": [],
+                "source_turns": ["1"],
+            }
+
+        # 1. Priority 1: agy (gemini-4-hydrogen-low) succeeds -> Gemini API must NOT be called
+        with patch("archiver.summarizer._agy_print_json", return_value=_fake_summary_dict(k1, "agy-hydrogen")) as m_agy, \
+             patch("archiver.summarizer._gemini_api_chat_json") as m_gem:
+            res1 = run_sync(
+                self.config,
+                projects=[self.TEST_WING],
+                scan_stores=False,
+                summarizer="auto",
+                agy_model="gemini-4-hydrogen-low",
+                gemini_model="gemini-2.5-flash",
+                max_summarize=1,
+                publish=False,
+                sync_kg=False,
+                query_mempalace=False,
+            )
+            self.assertEqual(m_agy.call_count, 1)
+            self.assertEqual(m_gem.call_count, 0)
+            self.assertEqual(res1["summarize"]["succeeded"], 1)
+            self.assertEqual(res1["summarize"]["via_agy"], 1)
+            self.assertEqual(res1["summarize"]["via_gemini_api"], 0)
+            self.assertEqual(res1["summarize"]["fallback_count"], 0)
+
+        with ArchiveDB(self.config.db_path) as db:
+            r1 = db.get_session(k1)
+        assert r1 is not None
+        self.assertEqual(r1["status"], "summary_ready")
+        self.assertEqual(r1["summarizer_mode"], "agy")
+        self.assertEqual(r1["summarizer_model"], "gemini-4-hydrogen-low")
+
+        # 2. Priority 2 fallback: agy raises error -> auto seamlessly falls back to Gemini API
+        with patch("archiver.summarizer._agy_print_json", side_effect=RuntimeError("agy quota exceeded")) as m_agy2, \
+             patch("archiver.summarizer._gemini_api_chat_json", return_value=_fake_summary_dict(k2, "gemini-fallback")) as m_gem2:
+            res2 = run_sync(
+                self.config,
+                projects=[self.TEST_WING],
+                scan_stores=False,
+                summarizer="auto",
+                agy_model="gemini-4-hydrogen-low",
+                gemini_model="gemini-2.5-flash",
+                max_summarize=1,
+                gemini_api_key="test-key-only",
+                publish=False,
+                sync_kg=False,
+                query_mempalace=False,
+            )
+            self.assertEqual(m_agy2.call_count, 1)
+            self.assertEqual(m_gem2.call_count, 1)
+            self.assertEqual(res2["summarize"]["succeeded"], 1)
+            self.assertEqual(res2["summarize"]["via_agy"], 0)
+            self.assertEqual(res2["summarize"]["via_gemini_api"], 1)
+            self.assertEqual(res2["summarize"]["fallback_count"], 1)
+            self.assertTrue(any("fallback" in w.lower() for w in res2["warnings"]))
+
+        with ArchiveDB(self.config.db_path) as db:
+            r2 = db.get_session(k2)
+        assert r2 is not None
+        self.assertEqual(r2["status"], "summary_ready")
+        self.assertEqual(r2["summarizer_mode"], "gemini-api")
+        self.assertEqual(r2["summarizer_model"], "gemini-2.5-flash")
+
+        # 3. Strict agy-only mode: agy fails -> does NOT call Gemini API and marks failed cleanly
+        with patch("archiver.summarizer._agy_print_json", side_effect=RuntimeError("agy offline")) as m_agy3, \
+             patch("archiver.summarizer._gemini_api_chat_json") as m_gem3:
+            res3 = run_sync(
+                self.config,
+                projects=[self.TEST_WING],
+                scan_stores=False,
+                summarizer="agy",
+                agy_model="gemini-4-hydrogen-low",
+                max_summarize=1,
+                publish=False,
+                sync_kg=False,
+                query_mempalace=False,
+            )
+            self.assertEqual(m_agy3.call_count, 1)
+            self.assertEqual(m_gem3.call_count, 0)
+            self.assertEqual(res3["summarize"]["failed"], 1)
+
+        with ArchiveDB(self.config.db_path) as db:
+            r3 = db.get_session(k3)
+        assert r3 is not None
+        self.assertEqual(r3["status"], "failed")
 
 
 if __name__ == "__main__":

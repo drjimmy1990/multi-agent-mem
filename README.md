@@ -90,9 +90,10 @@ flowchart LR
   - Stable `(source, source_session_id)` keys (`<source>_<uuid>`).
   - Separates **title-only renames** (updates SQLite + MemPalace metadata without re-running LLM summarization) from **transcript content changes** (`content_sha256` delta triggers re-summarization and in-place `mempalace_update_drawer`).
   - Reconciles `publish_pending` records against remote MemPalace drawers by `session_key` after mid-flight interruptions—guaranteeing zero duplicate drawers.
-- **Flexible Summarization Workflows:**
-  - **100% Local On-Device (`--summarizer ollama`):** Summarizes directly via local Ollama models (`qwen2.5:7b`, `llama3.1`, etc.).
+- **Flexible Summarization Workflows (Zero Ollama Required):**
+  - **Auto-Summarize on Sync (`--summarizer auto` — Default):** Uses **Priority 1: headless Antigravity CLI (`agy -p --model gemini-4-hydrogen-low` with strict JSON Schema & batching)** from an isolated unmapped temp directory (zero self-archiving loops), with **automatic Priority 2 fallback to Gemini API (`gemini-2.5-flash`)** if `agy` is unavailable or times out. Configurable directly inside Graph Explorer **`⚙ Studio`** or CLI (`auto` / `agy` / `gemini-api` / `none`).
   - **Redacted Patch Batches (`--prepare-batches` + `apply-summaries`):** Exports secret-redacted excerpt batches for controlled subagent workers and validates every output against [`memory-kit/session-summary.schema.json`](memory-kit/session-summary.schema.json) and valid turn bounds.
+  - **Optional On-Device Ollama (`--summarizer ollama`):** Opt-in local fallback if explicitly requested.
 
 ### 3. Interactive Memory & Session Graph Explorer (`export-graph` & `serve-graph`)
 - **8 Live-Switchable Visual Skins × 8 Layouts = 64 Views** (100% vanilla HTML/CSS/Canvas2D, **zero external CDNs**, no frontend build step):
@@ -111,7 +112,7 @@ flowchart LR
 - **5 Toggleable Edge Layers:** `Structure`, `Summary Decisions`, `Temporal KG Triples`, `Tunnels & Cross-Wing Bridges`, and automatic client-side bilingual (Arabic + English) TF-IDF **`Semantic Links`**.
   - **Streamlined Single-Row Workspace & Zero Style Conflicts:**
   - **Command Search (`/` or `Ctrl+K`):** Grouped instant dropdown (`Hybrid`, `Local`, `Semantic`) with calibrated cosine similarity percentages, keyboard navigation, and radial retrieval pulses.
-  - **1-Click Visibility Toggles & Live `⟳ Sync`:** Direct top-bar toggles for `Entities: On/Off` (`E`), deterministic `Open: On/Off` (`O` — yellow open-task count badges across all 7 structured layouts & all 8 skins, plus amber task leaves in `Second Brain`), contextual `Tags: Off/On` (`G` — defaults to 100% real vault data in `Second Brain` with opt-in Concept Tags & 360° halo), CSRF-protected **`⟳ Sync`** (publishes pending drawers, updates Temporal KG/tunnels & refreshes the live canvas in ~1s), `👁 View ▾` (`Labels: Auto/Minimal/Off/All` [`L`], `Hop`, `Edge Layers`), `📋 Backlog`, `🕒 Recent` (`R`), `⚙ Studio` (`T` / `Shift+R`), compact corner camera dock (`🖐 Pan`, `✋ Move`, `🎯 Fit`, `⏸`, `↺`), and built-in bilingual **`📖 Docs`** (`/docs` EN + Arabic RTL).
+  - **1-Click Visibility Toggles, Date-Range Filter & Live `⟳ Sync`:** Direct top-bar toggles for `Entities: On/Off` (`E`), deterministic `Open: On/Off` (`O` — yellow open-task count badges across all 7 structured layouts & all 8 skins, plus amber task leaves in `Second Brain`), contextual `Tags: Off/On` (`G` — defaults to 100% real vault data in `Second Brain` with opt-in Concept Tags & 360° halo), non-blocking CSRF-protected **`⟳ Sync`** (scans latest chats, auto-summarizes via **Priority 1 `agy` Hydrogen → Priority 2 Gemini API fallback** with live progress toast, publishes drawers, updates Temporal KG & refreshes the canvas), collapsible bottom-left **`📅 From / To`** typed date inputs + dual-handle range slider + `7d`/`30d`/`90d`/`All` presets, `👁 View ▾` (`Labels: Auto/Minimal/Off/All` [`L`], `Hop`, `Edge Layers`), `📋 Backlog`, `🕒 Recent` (`R`), `⚙ Studio` (`T` / `Shift+R`), compact corner camera dock (`🖐 Pan`, `✋ Move`, `🎯 Fit`, `⏸`, `↺`), and built-in bilingual **`📖 Docs`** (`/docs` EN + Arabic RTL).
 
 ---
 
@@ -166,25 +167,19 @@ Copy-Item .\archive\projects.example.json .\archive\projects.json
 # 2. Preview planned import actions without writing files or calling a model
 .\.venv\Scripts\python.exe .\archive\session_archive.py dry-run --per-project 5
 
-# 3a. Import & summarize 100% locally via Ollama + publish to MemPalace:
-.\.venv\Scripts\python.exe .\archive\session_archive.py import `
-  --per-project 5 --summarizer ollama --model qwen2.5:7b --publish
-
-# 3b. Or normalize transcripts and export redacted excerpt batches for subagent summarization:
+# 3. 1-click Sync + Auto-Summarize (Priority 1: agy Hydrogen -> Fallback: Gemini API) + Temporal KG + offline HTML:
+.\Sync-Memory.cmd
+# (Fast publish & KG-only without scanning or summarizing:)
+.\Sync-Memory.ps1 -Fast
+# (Target specific projects or switch Hydrogen effort / fallback engine:)
+.\Sync-Memory.ps1 -Projects core_api,web_portal -AgyModel gemini-4-hydrogen-medium -PerProject 5
+# (Or run batch subagent workflow manually:)
 .\.venv\Scripts\python.exe .\archive\session_archive.py import `
   --per-project 5 --prepare-batches .\archive\batches\batch-01 --batch-size 5
 .\.venv\Scripts\python.exe .\archive\session_archive.py apply-summaries `
   .\archive\batches\batch-01\result-*.json --publish
 
-# 4. Populate deterministic Temporal KG triples & cross-project tunnels
-.\.venv\Scripts\python.exe .\archive\session_archive.py sync-kg
-
-# 5. Run 1-click idempotent sync (publish pending drawers + Temporal KG/tunnels + rebuild reports + offline HTML)
-.\Sync-Memory.cmd
-# (Or with full store scan for specific projects:)
-.\Sync-Memory.ps1 -ScanStores -Projects core_api,web_portal
-
-# 6. Launch the Graph Explorer on demand (saves RAM when closed; closes cleanly with Ctrl+C / window X)
+# 4. Launch the Graph Explorer on demand (saves RAM when closed; closes cleanly with Ctrl+C / window X)
 .\Open-GraphExplorer.cmd
 # (Or directly via Python CLI:)
 .\.venv\Scripts\python.exe .\archive\session_archive.py serve-graph --host 127.0.0.1 --port 8766 --open
@@ -202,13 +197,13 @@ Copy-Item .\archive\projects.example.json .\archive\projects.json
 | `prepare-batches` | Exports strictly redacted JSON excerpt batches only for sessions still awaiting summaries. |
 | `apply-summaries` | Validates worker JSON outputs against `session-summary.schema.json` + turn bounds, writes summaries, and publishes. |
 | `publish` | Publishes or reconciles `summary_ready` / `publish_pending` sessions to MemPalace idempotently. |
-| `sync` | One-command idempotent sync: publishes ready drawers, updates Temporal KG/tunnels, rebuilds reports, and optionally scans client stores (`--scan-stores`) or refreshes offline HTML (`--export-graph`). |
+| `sync` | One-command idempotent sync: scans stores (`--scan-stores`), auto-summarizes pending sessions (`--summarizer auto\|agy\|gemini-api\|none`, Priority 1 `agy` Hydrogen → Fallback Gemini API), publishes ready drawers, updates Temporal KG/tunnels, rebuilds reports, and optionally refreshes offline HTML (`--export-graph`). |
 | `sync-kg` | Extracts canonical stack, integration, and pattern triples into MemPalace's Temporal KG and links cross-wing tunnels. |
 | `search` | Queries local SQLite metadata/summaries and optional MemPalace hybrid semantic + BM25 search (`--semantic`). |
 | `open <id>` | Resolves a `session_key`, UUID, or `drawer_id` and prints metadata, summary, and optional `--turns 1-10`. |
 | `report` | Generates `archive/INDEX.md` and `archive/reports/latest-report.{md,json}`. |
 | `export-graph` | Exports a 100% self-contained, zero-CDN offline HTML explorer + companion bilingual `*-docs.html` visual guide. |
-| `serve-graph` | Starts a loopback HTTP server (`127.0.0.1:8766`) serving `/`, `/docs` (EN/AR guide), `/api/graph`, `/api/search`, `/api/transcript`, and optional CSRF-protected `POST /api/sync` (`--allow-sync` / `--no-allow-sync`). |
+| `serve-graph` | Starts a loopback HTTP server (`127.0.0.1:8766`) serving `/`, `/docs` (EN/AR guide), `/api/graph`, `/api/search`, `/api/transcript`, and optional CSRF-protected async `POST /api/sync` + `GET /api/sync/status` (`--allow-sync` / `--no-allow-sync`). |
 
 ---
 
