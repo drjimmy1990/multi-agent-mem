@@ -1281,27 +1281,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   let WING_OPEN_SESSIONS = new Map();
   let LAYOUT_GUIDES = { lanes: [], ticks: [], rings: [], pads: [], padByWing: new Map(), orbits: [] };
 
-  // Ambient stars & cortex cloud
-  const STARS = Array.from({ length: 130 }, (_, i) => ({
-    u: ((i * 73.137) % 100) / 100,
-    v: ((i * 41.791) % 100) / 100,
-    r: 0.6 + (i % 4) * 0.35,
+  // Ambient screen-space stars (R2 low-discrepancy distribution — zero twin-pair artifacts & zero fake world-space node dots)
+  const STARS = Array.from({ length: 110 }, (_, i) => ({
+    u: ((i + 1) * 0.7548776662466927) % 1,
+    v: ((i + 1) * 0.5698402909980532) % 1,
+    r: 0.55 + (i % 3) * 0.28,
     phase: i * 0.87,
   }));
-  const CORTEX_PTS = Array.from({ length: 140 }, (_, i) => {
-    const hemi = i % 2 === 0 ? -1 : 1;
-    const u = (i * 0.6180339) % 1;
-    const v = (i * 0.381966) % 1;
-    const th = u * Math.PI * 2;
-    const ph = Math.acos(2 * v - 1);
-    return {
-      hemi,
-      x: hemi * (48 + Math.abs(Math.sin(ph) * Math.cos(th)) * 165),
-      y: Math.cos(ph) * 130,
-      z: Math.sin(ph) * Math.sin(th) * 135,
-    };
-  });
-  let SPARKS = [];
 
   function escHtml(str) {
     return String(str == null ? '' : str)
@@ -2327,21 +2313,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const pad = { wing: w.wing, cx: deckCx, cz: deckCz, deckY, halfX, halfZ, tag, color: w.color };
         LAYOUT_GUIDES.pads.push(pad);
         LAYOUT_GUIDES.padByWing.set(w.wing, pad);
-      });
-
-      // Generate ambient sparks anchored to active wing clusters
-      SPARKS = Array.from({ length: Math.min(80, nUseWings * 12) }, (_, i) => {
-        const w = useWings[i % nUseWings];
-        const hub = hubs.get(w ? w.wing : '') || { cx: 0, cy: 0, cz: 0 };
-        const a = i * 2.39996;
-        const r = 42 + (i % 7) * 20;
-        return {
-          hue: w ? w.color : '#38bdf8',
-          x: hub.cx + Math.cos(a) * r,
-          y: hub.cy + Math.sin(a * 1.3) * r * 0.65,
-          z: hub.cz + Math.sin(a * 0.7) * r,
-          size: 1.1 + (i % 3) * 0.65,
-        };
       });
 
     } else if (layout === 'tree') {
@@ -3414,17 +3385,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         ctx.beginPath(); ctx.arc(w.px, w.py, rad, 0, Math.PI * 2); ctx.fill();
       });
       STARS.forEach(s => {
-        const tw = 0.22 + 0.44 * Math.abs(Math.sin(t * 0.8 + s.phase));
+        const tw = 0.20 + 0.38 * Math.abs(Math.sin(t * 0.8 + s.phase));
         ctx.fillStyle = `rgba(226,232,240,${tw})`;
         ctx.beginPath(); ctx.arc(s.u * W, s.v * H, s.r, 0, Math.PI * 2); ctx.fill();
       });
-      if (is3DMode()) {
-        SPARKS.forEach(sp => {
-          const p = projectPoint(sp.x, sp.y, sp.z);
-          ctx.fillStyle = sp.hue + '48';
-          ctx.beginPath(); ctx.arc(p.px, p.py, Math.max(0.8, sp.size * p.scale), 0, Math.PI * 2); ctx.fill();
-        });
-      }
       ctx.restore();
     } else if (skin === 'supermemory') {
       ctx.fillStyle = '#09090d';
@@ -3581,12 +3545,17 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      CORTEX_PTS.forEach(pt => {
-        const p = projectPoint(pt.x, pt.y, pt.z);
-        const a = Math.max(0.06, Math.min(0.42, (p.scale - 0.55) * 0.65));
-        ctx.fillStyle = pt.hemi < 0 ? `rgba(56,189,248,${a})` : `rgba(192,132,252,${a})`;
-        ctx.beginPath(); ctx.arc(p.px, p.py, Math.max(1.0, 1.7 * p.scale), 0, Math.PI * 2); ctx.fill();
-      });
+      const lobeR = Math.min(W, H) * 0.34;
+      const gLeft = ctx.createRadialGradient(W * 0.38, H * 0.5, 8, W * 0.38, H * 0.5, lobeR);
+      gLeft.addColorStop(0, 'rgba(56,189,248,0.11)');
+      gLeft.addColorStop(1, 'transparent');
+      ctx.fillStyle = gLeft;
+      ctx.beginPath(); ctx.arc(W * 0.38, H * 0.5, lobeR, 0, Math.PI * 2); ctx.fill();
+      const gRight = ctx.createRadialGradient(W * 0.62, H * 0.5, 8, W * 0.62, H * 0.5, lobeR);
+      gRight.addColorStop(0, 'rgba(192,132,252,0.11)');
+      gRight.addColorStop(1, 'transparent');
+      ctx.fillStyle = gRight;
+      ctx.beginPath(); ctx.arc(W * 0.62, H * 0.5, lobeR, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     } else if (skin === 'astrolabe') {
       const g = ctx.createRadialGradient(W * 0.5, H * 0.5, 20, W * 0.5, H * 0.5, Math.max(W, H) * 0.75);
