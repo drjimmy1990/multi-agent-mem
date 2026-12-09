@@ -836,7 +836,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div id="pop-proj" class="hud-pop" role="menu" aria-label="Filter Projects"></div>
         </div>
 
-        <button id="btn-dock-toggle" type="button" class="btn btn-sm" title="Pin or hide quick pill strip below header">⊞</button>
+        <button id="btn-dock-toggle" type="button" class="btn btn-sm" title="Pin or hide quick 1-click Skin, Layout &amp; Project pill bar below header">⊞ Bar</button>
       </div>
 
       <div id="search-wrap" class="search-wrap">
@@ -1054,10 +1054,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       </label>
       <button id="btn-obs-timelapse" type="button" class="btn" style="width:100%;justify-content:center;font-weight:600;border-color:var(--glass-border-hi);" title="Play live chronological Second-Brain growth timelapse">🪄 Timelapse Growth</button>
     </div>
-    <label class="tune-check" title="Expand extracted Outcome, Open Task &amp; Tag leaf dots in non-Obsidian views too">
-      <span>Atomic Leaves (All Views)</span>
-      <input id="tune-obs-atomic" type="checkbox" />
-    </label>
   </div>
 
   <div class="tune-sec" style="display:flex;flex-direction:row;gap:6px;">
@@ -1238,7 +1234,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const tuneObsRepelVal = document.getElementById('tune-obs-repel-val');
   const tuneObsDistVal = document.getElementById('tune-obs-dist-val');
   const tuneObsOrphansEl = document.getElementById('tune-obs-orphans');
-  const tuneObsAtomicEl = document.getElementById('tune-obs-atomic');
   const btnObsTimelapse = document.getElementById('btn-obs-timelapse');
   const obsCornerBar = document.getElementById('obs-corner-bar');
   const obsPresetBtns = Array.from(document.querySelectorAll('[data-obs-preset]'));
@@ -1311,8 +1306,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   let timelineExpanded = false;
   let tuneOpen = false;
   let isBooting = true;
-  let autoSwitchedToDandelion = false;
-  let prevLayoutBeforeObsidian = 'force3d';
+  let autoSwitchedLayout = null;
+  let prevLayoutBeforeAuto = 'force3d';
 
   const SKIN_CATALOG = [
     ['nebula', '1. Neural Nebula 3D', 'Nebula 3D', '#38bdf8'],
@@ -1411,9 +1406,55 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   let EDGES = [];
   let BY_ID = new Map();
   let ADJ = new Map();
+  let BASE_ADJ = new Map();
   let WING_META = new Map();
   let WING_OPEN_SESSIONS = new Map();
   let LAYOUT_GUIDES = { lanes: [], ticks: [], rings: [], pads: [], padByWing: new Map(), orbits: [] };
+
+  // Pre-rendered offscreen soft glow sprite cache (eliminates per-frame createRadialGradient & shadowBlur lag + whitewash glare)
+  const GLOW_SPRITE_CACHE = new Map();
+  function parseHexRgb(hex) {
+    const clean = String(hex || '').trim().replace(/^#/, '');
+    if (clean.length === 3) {
+      return [
+        parseInt(clean[0] + clean[0], 16) || 56,
+        parseInt(clean[1] + clean[1], 16) || 189,
+        parseInt(clean[2] + clean[2], 16) || 248,
+      ];
+    }
+    if (clean.length >= 6) {
+      return [
+        parseInt(clean.slice(0, 2), 16) || 56,
+        parseInt(clean.slice(2, 4), 16) || 189,
+        parseInt(clean.slice(4, 6), 16) || 248,
+      ];
+    }
+    return [56, 189, 248];
+  }
+
+  function getGlowSprite(col, coreWhiteMix) {
+    const mix = coreWhiteMix !== undefined ? coreWhiteMix : 0.42;
+    const key = String(col || '#38bdf8') + '|' + mix.toFixed(2);
+    let spr = GLOW_SPRITE_CACHE.get(key);
+    if (spr) return spr;
+    const sz = 64, half = 32;
+    const cv = document.createElement('canvas');
+    cv.width = sz; cv.height = sz;
+    const sc = cv.getContext('2d');
+    const [r, g, b] = parseHexRgb(col);
+    const cr = Math.round(r + (255 - r) * mix);
+    const cg = Math.round(g + (255 - g) * mix);
+    const cb = Math.round(b + (255 - b) * mix);
+    const grd = sc.createRadialGradient(half, half, 1.0, half, half, half - 1);
+    grd.addColorStop(0.0, `rgba(${cr},${cg},${cb},0.80)`);
+    grd.addColorStop(0.26, `rgba(${r},${g},${b},0.42)`);
+    grd.addColorStop(0.60, `rgba(${r},${g},${b},0.12)`);
+    grd.addColorStop(1.0, `rgba(${r},${g},${b},0)`);
+    sc.fillStyle = grd;
+    sc.fillRect(0, 0, sz, sz);
+    GLOW_SPRITE_CACHE.set(key, cv);
+    return cv;
+  }
 
   // Ambient screen-space stars (R2 low-discrepancy distribution — zero twin-pair artifacts & zero fake world-space node dots)
   const STARS = Array.from({ length: 110 }, (_, i) => ({
@@ -1422,6 +1463,56 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     r: 0.55 + (i % 3) * 0.28,
     phase: i * 0.87,
   }));
+
+  // Procedural 3D Dual-Hemisphere Cerebral Cortex Contour Ribbons + Corpus Callosum Bridge (for 4. Synaptic Brain)
+  const BRAIN_RIBBONS = (() => {
+    const ribbons = [];
+    const cortexPoint = (hemi, u, v) => {
+      const phi = (0.06 + u * 0.88) * Math.PI; // anterior (+z) -> posterior (-z)
+      const sinP = Math.sin(phi);
+      const cosP = Math.cos(phi);
+      const theta = v * Math.PI; // 0 = dorsal medial fissure -> PI/2 = lateral wall -> PI = ventral medial base
+      const latProfile = Math.sin(theta);
+      const tempMask = Math.exp(-Math.pow((u - 0.44) / 0.22, 2)) * Math.max(0, Math.sin((v - 0.35) * Math.PI));
+      const gyri = 8.5 * Math.sin(u * 20.0 + v * 10.5 + (hemi > 0 ? 0.7 : 0)) * Math.cos(v * 14.0 - u * 8.5) * sinP;
+      const fissure = 34 + (1 - latProfile) * 12;
+      const width = (204 * Math.pow(sinP, 0.78) + tempMask * 36 + gyri) * latProfile;
+      const x = hemi * (fissure + Math.max(4, width));
+      const dorsalArch = -Math.cos(theta) * (theta < Math.PI * 0.55 ? 166 : 96) * Math.pow(sinP, 0.74);
+      const temporalDrop = tempMask * 38 - (u > 0.72 ? (u - 0.72) * 52 : 0);
+      const y = dorsalArch + temporalDrop - 12 + gyri * 0.45;
+      const z = cosP * 206 + gyri * 0.5;
+      return { x, y, z };
+    };
+    [-1, 1].forEach(hemi => {
+      for (let li = 0; li < 9; li++) {
+        const v = 0.06 + (li / 8) * 0.88;
+        const pts = [];
+        for (let s = 0; s <= 28; s++) pts.push(cortexPoint(hemi, s / 28, v));
+        ribbons.push({ hemi, kind: (li === 0 || li === 4) ? 'rim' : 'long', pts });
+      }
+      for (let ci = 0; ci < 7; ci++) {
+        const u = 0.11 + (ci / 6) * 0.78;
+        const pts = [];
+        for (let s = 0; s <= 18; s++) pts.push(cortexPoint(hemi, u, s / 18));
+        ribbons.push({ hemi, kind: 'coronal', pts });
+      }
+    });
+    for (let bi = 0; bi < 6; bi++) {
+      const z = -74 + (bi / 5) * 148;
+      const pts = [];
+      for (let s = 0; s <= 12; s++) {
+        const f = (s / 12) * 2 - 1;
+        pts.push({
+          x: f * 76,
+          y: -14 - (1 - f * f) * 30,
+          z: z + (1 - f * f) * 10,
+        });
+      }
+      ribbons.push({ hemi: 0, kind: 'callosum', pts });
+    }
+    return ribbons;
+  })();
 
   function escHtml(str) {
     return String(str == null ? '' : str)
@@ -1600,11 +1691,44 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     (RAW.wings || []).forEach(w => WING_META.set(w.wing, w));
 
     const prevPos = new Map(NODES.map(n => [n.id, { x: n.x, y: n.y, z: n.z, _obsReady: Boolean(n._obsReady) }]));
-    NODES = (RAW.nodes || []).map((n, idx) => {
+    const wingIdByName = new Map();
+    (RAW.wings || []).forEach(w => {
+      if (w && w.wing) {
+        wingIdByName.set(String(w.wing).trim().toLowerCase(), 'wing:' + w.wing);
+        wingIdByName.set(normalizeBilingual(w.wing), 'wing:' + w.wing);
+      }
+    });
+    const aliasToWingId = new Map();
+    const wingExtraTriples = new Map();
+    const rawFilteredNodes = [];
+    (RAW.nodes || []).forEach(n => {
+      if (n.kind === 'entity') {
+        const rawName = String(n.title || n.label || '').trim();
+        const matchWingId = wingIdByName.get(rawName.toLowerCase()) || wingIdByName.get(normalizeBilingual(rawName));
+        if (matchWingId) {
+          aliasToWingId.set(n.id, matchWingId);
+          if (Array.isArray(n.triples) && n.triples.length) {
+            const list = wingExtraTriples.get(matchWingId) || [];
+            n.triples.forEach(tr => list.push(tr));
+            wingExtraTriples.set(matchWingId, list);
+          }
+          return;
+        }
+      }
+      rawFilteredNodes.push(n);
+    });
+
+    NODES = rawFilteredNodes.map((n, idx) => {
       const old = prevPos.get(n.id);
       const wm = WING_META.get(n.wing) || { color: '#38bdf8', gold: '#f5d08a', neon: '#00f5ff', idx: 0 };
+      const extraTr = n.kind === 'wing' ? wingExtraTriples.get(n.id) : null;
+      const canvasLbl = n.kind === 'handoff'
+        ? ('Handoff' + (n.wing ? ' · ' + n.wing : ''))
+        : n.label;
       return {
         ...n,
+        ...(extraTr ? { triples: [...(Array.isArray(n.triples) ? n.triples : []), ...extraTr] } : {}),
+        _canvasLabel: canvasLbl,
         idx,
         hue: n.color || wm.color || '#38bdf8',
         gold: n.gold || wm.gold || '#f5d08a',
@@ -1615,11 +1739,24 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         _obsReady: old ? old._obsReady : false,
       };
     });
-    EDGES = (RAW.edges || []).map((e, i) => ({
-      ...e,
-      speed: 0.22 + (i % 5) * 0.07,
-      offset: (i * 0.17) % 1,
-    }));
+
+    const seenBaseEdges = new Set();
+    EDGES = [];
+    (RAW.edges || []).forEach((e, i) => {
+      const src = aliasToWingId.get(e.source) || e.source;
+      const tgt = aliasToWingId.get(e.target) || e.target;
+      if (src === tgt) return;
+      const sig = `${src}|${tgt}|${e.layer || ''}|${e.predicate || e.relation || ''}|${e.valid_to || ''}`;
+      if (seenBaseEdges.has(sig)) return;
+      seenBaseEdges.add(sig);
+      EDGES.push({
+        ...e,
+        source: src,
+        target: tgt,
+        speed: 0.22 + (i % 5) * 0.07,
+        offset: (i * 0.17) % 1,
+      });
+    });
 
     // Client-side Atomic Vault Expansion (Outcomes, Open Tasks, and Bilingual Concept Tags):
     // Keeps RAW counts & other 7 layouts at exact base count, while unlocking ~425-460 nodes in Second Brain!
@@ -1812,10 +1949,15 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     simEdges.forEach(se => EDGES.push(se));
 
     ADJ = new Map(NODES.map(n => [n.id, []]));
+    BASE_ADJ = new Map(NODES.filter(n => !n._atomicLeaf).map(n => [n.id, []]));
     EDGES.forEach(e => {
       if (ADJ.has(e.source) && ADJ.has(e.target)) {
         ADJ.get(e.source).push({ neighbor: e.target, edge: e, dir: 'out' });
         ADJ.get(e.target).push({ neighbor: e.source, edge: e, dir: 'in' });
+      }
+      if (BASE_ADJ.has(e.source) && BASE_ADJ.has(e.target)) {
+        BASE_ADJ.get(e.source).push({ neighbor: e.target, edge: e, dir: 'out' });
+        BASE_ADJ.get(e.target).push({ neighbor: e.source, edge: e, dir: 'in' });
       }
     });
 
@@ -1943,9 +2085,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       ['decision', 'Decision', '#f59e0b'],
       ['handoff', 'Handoff', '#34d399'],
       ['entity', 'KG Entity', '#f472b6'],
-      ['outcome', 'Outcome (2nd Brain)', '#8bd5ca'],
-      ['task', 'Open Task (2nd Brain)', '#f6c177'],
-      ['tag', 'Tag / Stub (2nd Brain)', '#8c97b3'],
+      ...(isAtomicAllowed() ? [
+        ['outcome', 'Outcome (2nd Brain)', '#8bd5ca'],
+        ['task', 'Open Task (2nd Brain)', '#f6c177'],
+        ['tag', 'Tag / Stub (2nd Brain)', '#8c97b3'],
+      ] : []),
     ];
     const kindCnt = {};
     NODES.forEach(n => { kindCnt[n.kind] = (kindCnt[n.kind] || 0) + 1; });
@@ -2016,11 +2160,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function isAtomicAllowed() {
-    return (isObsidianSkin() && layout === 'dandelion') || Boolean(tuneState.obsAtomic);
+    // Atomic vault leaf dots (Outcomes, Open Tasks, Concept Tags) belong strictly to Second Brain (dandelion)
+    // across all 8 skins — never leaking into or distorting the 7 structured layouts.
+    return layout === 'dandelion';
   }
 
   function isObsidianOrphanActive() {
-    return layout === 'dandelion' && Boolean(tuneState.obsOrphans);
+    return layout === 'dandelion' && isObsidianSkin() && Boolean(tuneState.obsOrphans);
   }
 
   function isObsidianOrphanNode(n) {
@@ -2107,10 +2253,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const out = new Set([centerId]);
     let frontier = [centerId];
     const useObsAdj = layout === 'dandelion' && obsidianSim && obsidianSim.active && obsidianSim.adjMap;
+    const adjSource = useObsAdj ? obsidianSim.adjMap : (isAtomicAllowed() ? ADJ : BASE_ADJ);
     for (let h = 0; h < maxHops; h++) {
       const next = [];
       for (const id of frontier) {
-        const list = (useObsAdj ? obsidianSim.adjMap.get(id) : ADJ.get(id)) || [];
+        const list = adjSource.get(id) || [];
         for (const item of list) {
           if (!useObsAdj) {
             if (!filterState.layers.has(item.edge.layer)) continue;
@@ -2334,6 +2481,21 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       const seedRot = seed * 1.37;
       if (useWings.length === 1) {
         hubs.set(useWings[0].wing, { cx: 0, cy: 0, cz: 0, idx: 0 });
+      } else if (skin === 'brain') {
+        // Place project hubs symmetrically inside the Left (cx < 0) and Right (cx > 0) 3D Cerebral Hemispheres
+        const leftCount = Math.ceil(nUseWings / 2);
+        const rightCount = Math.max(1, nUseWings - leftCount);
+        useWings.forEach((w, i) => {
+          const hemi = i % 2 === 0 ? -1 : 1;
+          const slot = Math.floor(i / 2);
+          const cnt = hemi < 0 ? leftCount : rightCount;
+          const frac = cnt <= 1 ? 0.5 : (slot / (cnt - 1));
+          const cz = ((frac - 0.5) * 265 + Math.sin(i * 1.7 + seedRot) * 18) * macroMul;
+          const arch = 1 - Math.pow((frac - 0.5) * 1.65, 2);
+          const cx = hemi * (112 + arch * 36) * macroMul;
+          const cy = (-34 * arch + ((slot % 2 === 0 ? -1 : 1) * 26)) * spread;
+          hubs.set(w.wing, { cx, cy, cz, idx: i });
+        });
       } else {
         const baseHubR = useWings.length <= 8
           ? Math.max(210, 115 + useWings.length * 24)
@@ -2386,8 +2548,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
             : (n.kind === 'decision' ? (108 + (si % 5) * 18)
             : (n.kind === 'handoff' ? 62 : 95));
           const geomMul = geom === 'spiral' ? (0.82 + (si % 5) * 0.12) : 1.0;
-          const dist = baseDist * coreMul * geomMul;
-          const elev = ((hashNum(n.id + (seed ? ':e' + seed : '')) - 0.5) * 115) * coreMul;
+          const brainScale = skin === 'brain' ? 0.78 : 1.0;
+          const dist = baseDist * coreMul * geomMul * brainScale;
+          const elev = ((hashNum(n.id + (seed ? ':e' + seed : '')) - 0.5) * 115) * coreMul * brainScale;
           n.tx = hub.cx + Math.cos(phi) * dist;
           n.ty = hub.cy + elev;
           n.tz = hub.cz + Math.sin(phi) * dist;
@@ -2565,6 +2728,43 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         });
       }
 
+      // Derive effective timeline timestamps for KG Entities from connected sessions in that wing
+      // so synced tech-stack entities spread naturally across project history instead of piling onto one sync date!
+      const wingSessionTimes = new Map();
+      NODES.forEach(n => {
+        if (n.kind === 'session' && n.date) {
+          const ms = Date.parse(n.date);
+          if (Number.isFinite(ms)) {
+            const arr = wingSessionTimes.get(n.wing) || [];
+            arr.push(ms);
+            wingSessionTimes.set(n.wing, arr);
+          }
+        }
+      });
+      wingSessionTimes.forEach(arr => arr.sort((a, b) => a - b));
+
+      const effectiveTimelineTs = n => {
+        if (n.kind === 'entity') {
+          const linked = (BASE_ADJ.get(n.id) || [])
+            .map(it => BY_ID.get(it.neighbor))
+            .filter(nb => nb && nb.kind === 'session' && nb.date);
+          if (linked.length > 0) {
+            const sum = linked.reduce((acc, s) => acc + (Date.parse(s.date) || minT), 0);
+            return sum / linked.length;
+          }
+          const wTimes = wingSessionTimes.get(n.wing);
+          const h = hashNum(n.id + ':tl:' + seed);
+          if (wTimes && wTimes.length >= 2) {
+            return wTimes[0] + h * (wTimes[wTimes.length - 1] - wTimes[0]);
+          }
+          if (wTimes && wTimes.length === 1) {
+            return Math.max(minT, Math.min(maxT, wTimes[0] + (h - 0.5) * spanT * 0.28));
+          }
+          return minT + (0.12 + h * 0.78) * spanT;
+        }
+        return n.date ? Date.parse(n.date) : minT;
+      };
+
       const slotCounts = new Map();
       NODES.forEach(n => {
         const ly = laneY.get(n.wing) ?? 0;
@@ -2574,7 +2774,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           n.tz = 0;
           return;
         }
-        const ts = n.date ? Date.parse(n.date) : minT;
+        const ts = effectiveTimelineTs(n);
         const frac = Number.isFinite(ts) ? Math.max(0, Math.min(1, (ts - minT) / spanT)) : 0.1;
         if (!isNodeVisible(n)) {
           n.tx = -axisHalf + frac * axisHalf * 2;
@@ -2582,13 +2782,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           n.tz = 0;
           return;
         }
-        const bucket = `${n.wing}:${Math.round(frac * 18)}`;
+        const bucket = `${n.wing}:${Math.round(frac * 22)}`;
         const sc = slotCounts.get(bucket) || 0;
         slotCounts.set(bucket, sc + 1);
         const jitterY = ((sc % 2 === 0 ? 1 : -1) * Math.ceil(sc / 2)) * 15 * (geom === 'spiral' ? 1.25 : 1.0);
-        const kindOffset = n.kind === 'decision' ? 18 : (n.kind === 'handoff' ? -18 : 0);
-        n.tx = -axisHalf + frac * axisHalf * 2 + (sc % 3 - 1) * 10;
-        n.ty = ly + Math.max(-laneH * 0.38, Math.min(laneH * 0.38, jitterY + kindOffset));
+        const kindOffset = n.kind === 'decision' ? 18 : (n.kind === 'handoff' ? -18 : (n.kind === 'entity' ? -8 : 0));
+        n.tx = -axisHalf + frac * axisHalf * 2 + (sc % 3 - 1) * 11;
+        n.ty = ly + Math.max(-laneH * 0.40, Math.min(laneH * 0.40, jitterY + kindOffset));
         n.tz = 0;
       });
 
@@ -2607,7 +2807,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         while (q.length) {
           const cur = q.shift();
           const d = distMap.get(cur);
-          for (const item of (ADJ.get(cur) || [])) {
+          for (const item of (BASE_ADJ.get(cur) || [])) {
+            if (!filterState.layers.has(item.edge.layer)) continue;
+            const nbNode = BY_ID.get(item.neighbor);
+            if (!nbNode || !isNodeVisible(nbNode)) continue;
             if (!distMap.has(item.neighbor)) {
               distMap.set(item.neighbor, Math.min(3, d + 1));
               q.push(item.neighbor);
@@ -2671,19 +2874,21 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
       });
 
-      if (geom === 'spiral' && entities.length > 6) {
+      if (entities.length > 6) {
+        // Bounded 2D elliptical golden-angle phyllotaxis core with a guaranteed radial moat inside the Wing pill ring
+        const totE = Math.max(1, entities.length);
         entities.forEach((n, i) => {
           const a = i * 2.39996 + kgPhase;
-          const r = (36 + Math.sqrt(i) * 28) * coreMul;
-          n.tx = Math.cos(a) * r * 1.15;
-          n.ty = Math.sin(a) * r * 0.85;
+          const frac = Math.sqrt((i + 0.5) / totE);
+          n.tx = Math.cos(a) * (20 + frac * 184) * coreMul;
+          n.ty = Math.sin(a) * (15 + frac * 134) * coreMul;
           n.tz = 0;
         });
       } else {
         entities.forEach((n, i) => {
-          const eSpread = Math.max(210, Math.min(840, entities.length * 42)) * coreMul;
+          const eSpread = Math.max(180, entities.length * 56) * coreMul;
           n.tx = entities.length === 1 ? 0 : -eSpread * 0.5 + (i / (entities.length - 1)) * eSpread;
-          n.ty = (-30 + (i % 3 - 1) * 24) * coreMul;
+          n.ty = (-18 + (i % 2) * 36) * coreMul;
           n.tz = 0;
         });
       }
@@ -2692,28 +2897,28 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           n.tx = 0; n.ty = 0; n.tz = 0;
         } else {
           const a = (i / Math.max(1, wingsNodes.length)) * Math.PI * 2 - Math.PI / 2 + kgPhase;
-          n.tx = Math.cos(a) * 205 * coreMul;
-          n.ty = Math.sin(a) * 155 * coreMul;
+          n.tx = Math.cos(a) * 304 * coreMul;
+          n.ty = Math.sin(a) * 224 * coreMul;
           n.tz = 0;
         }
       });
-      const hSpread = Math.max(0, (handoffs.length - 1) * 90 * coreMul);
+      const hSpread = Math.max(0, (handoffs.length - 1) * 96 * coreMul);
       handoffs.forEach((n, i) => {
-        n.tx = -hSpread * 0.5 + i * 90 * coreMul;
-        n.ty = -175 * coreMul;
+        n.tx = -hSpread * 0.5 + i * 96 * coreMul;
+        n.ty = -262 * coreMul;
         n.tz = 0;
       });
       sessions.forEach((n, i) => {
         const a = (i / Math.max(1, sessions.length)) * Math.PI * 2 + 0.2 + kgPhase;
-        const wv = geom === 'spiral' ? (i % 3) * 22 : (i % 2) * 30;
-        n.tx = Math.cos(a) * (295 + wv) * coreMul;
-        n.ty = Math.sin(a) * (225 + wv * 0.8) * coreMul;
+        const wv = geom === 'spiral' ? (i % 3) * 22 : (i % 2) * 28;
+        n.tx = Math.cos(a) * (384 + wv) * coreMul;
+        n.ty = Math.sin(a) * (286 + wv * 0.78) * coreMul;
         n.tz = 0;
       });
       decisions.forEach((n, i) => {
         const a = (i / Math.max(1, decisions.length)) * Math.PI * 2 + 0.08 + kgPhase;
-        n.tx = Math.cos(a) * (395 + (i % 3) * 24) * coreMul;
-        n.ty = Math.sin(a) * (300 + (i % 3) * 20) * coreMul;
+        n.tx = Math.cos(a) * (468 + (i % 3) * 24) * coreMul;
+        n.ty = Math.sin(a) * (348 + (i % 3) * 18) * coreMul;
         n.tz = 0;
       });
 
@@ -3684,21 +3889,51 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       ctx.fillRect(0, scanY - 22, W, 44);
     } else if (skin === 'brain') {
       const g = ctx.createRadialGradient(W * 0.5, H * 0.5, 20, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
-      g.addColorStop(0, '#140b26'); g.addColorStop(0.62, '#070412'); g.addColorStop(1, '#030208');
+      g.addColorStop(0, '#130926'); g.addColorStop(0.58, '#070312'); g.addColorStop(1, '#020107');
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+      // Project 3D Dual-Hemisphere Cortical Contour Ribbons + Corpus Callosum Bridge (zero loose fake-node dots, 60 FPS)
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const lobeR = Math.min(W, H) * 0.34;
-      const gLeft = ctx.createRadialGradient(W * 0.38, H * 0.5, 8, W * 0.38, H * 0.5, lobeR);
-      gLeft.addColorStop(0, 'rgba(56,189,248,0.11)');
-      gLeft.addColorStop(1, 'transparent');
-      ctx.fillStyle = gLeft;
-      ctx.beginPath(); ctx.arc(W * 0.38, H * 0.5, lobeR, 0, Math.PI * 2); ctx.fill();
-      const gRight = ctx.createRadialGradient(W * 0.62, H * 0.5, 8, W * 0.62, H * 0.5, lobeR);
-      gRight.addColorStop(0, 'rgba(192,132,252,0.11)');
-      gRight.addColorStop(1, 'transparent');
-      ctx.fillStyle = gRight;
-      ctx.beginPath(); ctx.arc(W * 0.62, H * 0.5, lobeR, 0, Math.PI * 2); ctx.fill();
+      const is3d = is3DMode();
+      const cyMid = (hudTopPx + (H - hudBottomPx)) * 0.5;
+      const projBrainPt = pt => {
+        if (is3d) return projectPoint(pt.x, pt.y, pt.z);
+        const s = zoom * 0.92;
+        const rx = 0.24, ry = Math.sin(t * 0.22) * 0.10;
+        const cyR = Math.cos(ry), syR = Math.sin(ry);
+        const cxR = Math.cos(rx), sxR = Math.sin(rx);
+        const x1 = pt.x * cyR - pt.z * syR;
+        const z1 = pt.x * syR + pt.z * cyR;
+        const y2 = pt.y * cxR - z1 * sxR;
+        const z2 = pt.y * sxR + z1 * cxR;
+        return { px: W * 0.5 + panX + x1 * s, py: cyMid + panY + y2 * s, pz: z2, scale: s };
+      };
+      const glowMul = Math.max(0.45, Math.min(1.5, tuneState.glow));
+      BRAIN_RIBBONS.forEach(rb => {
+        const pts = rb.pts.map(projBrainPt);
+        const midP = pts[pts.length >> 1];
+        const depthFade = is3d ? Math.max(0.32, Math.min(1.0, (midP.scale / Math.max(0.25, zoom)) * 0.96)) : 0.68;
+        const kindWeight = rb.kind === 'rim' ? 0.36 : (rb.kind === 'callosum' ? 0.34 : (rb.kind === 'long' ? 0.27 : 0.19));
+        const baseA = kindWeight * depthFade * glowMul;
+        ctx.strokeStyle = rb.hemi < 0
+          ? `rgba(56, 189, 248, ${Math.min(0.62, baseA).toFixed(3)})`
+          : (rb.hemi > 0
+            ? `rgba(192, 132, 252, ${Math.min(0.62, baseA).toFixed(3)})`
+            : `rgba(244, 114, 182, ${Math.min(0.56, baseA).toFixed(3)})`);
+        ctx.lineWidth = rb.kind === 'rim' ? 1.65 : (rb.kind === 'long' ? 1.3 : 1.0);
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          if (i === 0) ctx.moveTo(pts[i].px, pts[i].py);
+          else ctx.lineTo(pts[i].px, pts[i].py);
+        }
+        ctx.stroke();
+      });
+      STARS.forEach((s, i) => {
+        if (i % 2 !== 0) return;
+        const tw = 0.15 + 0.28 * Math.abs(Math.sin(t * 0.7 + s.phase));
+        ctx.fillStyle = i % 4 === 0 ? `rgba(192,132,252,${tw})` : `rgba(56,189,248,${tw})`;
+        ctx.beginPath(); ctx.arc(s.u * W, s.v * H, s.r, 0, Math.PI * 2); ctx.fill();
+      });
       ctx.restore();
     } else if (skin === 'astrolabe') {
       const g = ctx.createRadialGradient(W * 0.5, H * 0.5, 20, W * 0.5, H * 0.5, Math.max(W, H) * 0.75);
@@ -3961,7 +4196,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   function obsidianNodeGroupKey(n) {
     const groupBy = tuneState.obsGroupBy || 'role';
     const style = tuneState.obsStyle || 'charcoal';
-    const deg = n._simDeg !== undefined ? n._simDeg : (ADJ.get(n.id) || []).length;
+    const inSim = layout === 'dandelion' && obsidianSim.active;
+    const deg = (inSim && n._simDeg !== undefined) ? n._simDeg : (BASE_ADJ.get(n.id) || []).length;
     if (groupBy === 'role') {
       if (n.kind === 'wing') return 'role:hub';
       if (n.kind === 'session') return isObsidianOrphanNode(n) ? 'role:tag' : 'role:session';
@@ -4002,7 +4238,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   function obsidianNodeColor(n) {
     const groupBy = tuneState.obsGroupBy || 'project';
     const style = tuneState.obsStyle || 'midnight';
-    const deg = (layout === 'dandelion' && obsidianSim.active && n._simDeg !== undefined) ? n._simDeg : (ADJ.get(n.id) || []).length;
+    const inSim = layout === 'dandelion' && obsidianSim.active;
+    const deg = (inSim && n._simDeg !== undefined) ? n._simDeg : (BASE_ADJ.get(n.id) || []).length;
 
     if (groupBy === 'project') {
       const wm = WING_META.get(n.wing);
@@ -4042,7 +4279,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   function obsidianNodeRadius(n) {
     const inSim = layout === 'dandelion' && obsidianSim.active;
-    const deg = (inSim && n._simDeg !== undefined) ? n._simDeg : (ADJ.get(n.id) || []).length;
+    const deg = (inSim && n._simDeg !== undefined) ? n._simDeg : (BASE_ADJ.get(n.id) || []).length;
     const s = Math.min(1.45, Math.max(0.52, zoom * 0.85 + 0.18));
     const structuredBoost = inSim ? 0 : (n.kind === 'wing' ? 2.4 : (n.kind === 'session' ? 0.85 : 0.35));
     const wingBoost = (n.kind === 'wing' ? 1.45 : (n.kind === 'handoff' ? 1.85 : ((n.kind === 'session' && deg >= 9) ? 0.65 : 0))) + structuredBoost;
@@ -4128,14 +4365,84 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     ctx.restore();
   }
 
+  function drawDandelionSkinEdgesFast(activeSet) {
+    const focusNode = hovered || selected;
+    const edgeMul = Math.min(1.85, Math.max(0.25, tuneState.edges || 1.0));
+    const dimBuckets = new Map();
+    const litEdges = [];
+    const drawList = obsidianSim.renderEdges;
+
+    for (let i = 0; i < drawList.length; i++) {
+      const e = drawList[i];
+      const a = e.a || BY_ID.get(e.source);
+      const b = e.b || BY_ID.get(e.target);
+      if (!a || !b) continue;
+      e._cx = (a.px + b.px) * 0.5;
+      e._cy = (a.py + b.py) * 0.5;
+
+      const isEndpointFocus = Boolean(focusNode && (a.id === focusNode.id || b.id === focusNode.id));
+      const isLit = !activeSet || (activeSet.has(a.id) && activeSet.has(b.id) && (!focusNode || isEndpointFocus || hopMode > 0));
+      const isFocusedHighlight = isEndpointFocus || Boolean(activeSet && isLit && focusNode);
+      if (isFocusedHighlight) {
+        litEdges.push({ a, b });
+        continue;
+      }
+
+      let baseHex = a.hue || '#38bdf8';
+      if (skin === 'astrolabe') baseHex = '#d9b26c';
+      else if (skin === 'blueprint') baseHex = '#22d3ee';
+      else if (skin === 'cyber') baseHex = a.neon || '#00f5ff';
+      else if (skin === 'brain') baseHex = ((a.wing_idx || 0) % 2 === 0) ? '#38bdf8' : '#c084fc';
+      const [r, g, bl] = parseHexRgb(baseHex);
+      const op = activeSet ? 0.045 : Math.min(0.40, 0.19 * edgeMul);
+      const key = `rgba(${r},${g},${bl},${op.toFixed(3)})`;
+      let arr = dimBuckets.get(key);
+      if (!arr) { arr = []; dimBuckets.set(key, arr); }
+      arr.push(a.px, a.py, b.px, b.py);
+    }
+
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.lineWidth = 0.72;
+    dimBuckets.forEach((pts, strokeCol) => {
+      ctx.strokeStyle = strokeCol;
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i += 4) {
+        ctx.moveTo(pts[i], pts[i + 1]);
+        ctx.lineTo(pts[i + 2], pts[i + 3]);
+      }
+      ctx.stroke();
+    });
+
+    if (litEdges.length > 0) {
+      ctx.lineWidth = 1.3;
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = skin === 'astrolabe' ? '#f5d08a' : (skin === 'cyber' ? '#00f5ff' : '#e0f2fe');
+      ctx.beginPath();
+      for (let i = 0; i < litEdges.length; i++) {
+        ctx.moveTo(litEdges[i].a.px, litEdges[i].a.py);
+        ctx.lineTo(litEdges[i].b.px, litEdges[i].b.py);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawEdges(visEdges, activeSet) {
     if (isObsidianMode()) {
       drawObsidianEdgesFast(visEdges, activeSet);
       return;
     }
+    if (layout === 'dandelion' && obsidianSim.active && obsidianSim.renderEdges.length > 0) {
+      drawDandelionSkinEdgesFast(activeSet);
+      return;
+    }
     const denseEdges = visEdges.length > 220;
     let kgPillsDrawn = 0;
-    const maxUnfocusedKgPills = labelMode === 'all' ? 48 : ((labelMode === 'minimal' || labelMode === 'off') ? 0 : (zoom > 1.2 ? 24 : 10));
+    const maxUnfocusedKgPills = labelMode === 'all' ? 36 : ((labelMode === 'minimal' || labelMode === 'off') ? 0 : (zoom > 1.2 ? 20 : 9));
+    const kgAvoidBoxes = layout === 'kg'
+      ? NODES.filter(n => n.kind === 'wing' && isNodeVisible(n)).map(w => ({ x: w.px - 66, y: w.py - 20, w: 132, h: 44 }))
+      : [];
 
     visEdges.forEach((e, eIdx) => {
       const a = BY_ID.get(e.source), b = BY_ID.get(e.target);
@@ -4306,16 +4613,25 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
       }
 
-      // Explicit KG predicate pill label (suppressed completely when labelMode === 'off')
+      // Explicit KG predicate pill label (suppressed completely when labelMode === 'off' and collision-checked against Wing cards)
       const showKgPill = labelMode !== 'off' && isKg && e.predicate && (
         isFocusedHighlight ||
         (layout === 'kg' && !focusNode && kgPillsDrawn < maxUnfocusedKgPills && (eIdx % Math.max(1, Math.floor(visEdges.length / 26)) === 0))
       );
       if (showKgPill) {
-        if (!isFocusedHighlight) kgPillsDrawn++;
         const mx = 0.25 * a.px + 0.5 * cx + 0.25 * b.px;
         const my = 0.25 * a.py + 0.5 * cy + 0.25 * b.py;
-        drawEdgePill(mx, my, e.predicate + (expired ? ' (expired)' : ''), col, expired ? '#cbd5e1' : '#ffffff');
+        const pillTxt = e.predicate + (expired ? ' (expired)' : '');
+        const pw = pillTxt.length * 6.4 + 16, ph = 20;
+        const px0 = mx - pw * 0.5, py0 = my - ph * 0.5;
+        const hitsBox = !isFocusedHighlight && kgAvoidBoxes.some(bx => !(px0 + pw < bx.x || px0 > bx.x + bx.w || py0 + ph < bx.y || py0 > bx.y + bx.h));
+        if (!hitsBox) {
+          if (!isFocusedHighlight) {
+            kgPillsDrawn++;
+            kgAvoidBoxes.push({ x: px0 - 4, y: py0 - 3, w: pw + 8, h: ph + 6 });
+          }
+          drawEdgePill(mx, my, pillTxt, col, expired ? '#cbd5e1' : '#ffffff');
+        }
       } else if (isSim && e.label && (isEdgeHov || isEndpointFocus) && alpha > 0.12) {
         const mx = 0.25 * a.px + 0.5 * cx + 0.25 * b.px;
         const my = 0.25 * a.py + 0.5 * cy + 0.25 * b.py;
@@ -4330,8 +4646,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (isObsidianMode()) {
       return obsidianNodeRadius(n);
     }
+    if (layout === 'dandelion') {
+      const baseObs = obsidianNodeRadius(n);
+      return baseObs * (n.kind === 'wing' ? 1.24 : (n.kind === 'handoff' ? 1.12 : 1.04));
+    }
     const base = n.kind === 'wing' ? 12.5
-      : (n.kind === 'entity' ? 9.5
+      : (n.kind === 'entity' ? 8.8
       : (n.kind === 'handoff' ? 9.0
       : (n.kind === 'session' ? 6.8 : 5.2)));
     return Math.max(2.6, base * tuneState.size * Math.min(1.6, Math.max(0.55, n.scale)));
@@ -4477,14 +4797,26 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           );
         }
       } else if (skin === 'supermemory') {
+        const smGlowSpr = getGlowSprite(col, 0.30);
+        const drawSmGlow = (rad, op) => {
+          const gr = rad * Math.max(0.4, Math.min(1.5, tuneState.glow));
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = alpha * op;
+          ctx.drawImage(smGlowSpr, n.px - gr, n.py - gr, gr * 2, gr * 2);
+          ctx.restore();
+        };
         if (n.kind === 'wing') {
-          if (labelMode === 'off') {
-            ctx.shadowColor = col; ctx.shadowBlur = isHov || isSel ? 18 : 10;
+          if (labelMode === 'off' || layout === 'dandelion') {
+            drawSmGlow(r * (isHov || isSel ? 2.6 : 2.0), isHov || isSel ? 0.65 : 0.42);
             ctx.fillStyle = 'rgba(17,20,30,0.92)'; ctx.strokeStyle = col;
             ctx.lineWidth = isHov || isSel ? 2.2 : 1.5;
             ctx.beginPath(); ctx.arc(n.px, n.py, r * 1.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            ctx.shadowBlur = 0; ctx.fillStyle = col;
+            ctx.fillStyle = col;
             ctx.beginPath(); ctx.arc(n.px, n.py, r * 0.52, 0, Math.PI * 2); ctx.fill();
+            if (layout === 'dandelion' && labelMode !== 'off') {
+              pendingLabels.push({ n, r: r * 1.2, alpha, isHov, isSel, prio: isHov ? 100 : (isSel ? 95 : 78) });
+            }
             ctx.restore();
             return;
           }
@@ -4492,31 +4824,30 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           const tw = ctx.measureText(n.label).width;
           const bw = tw + 22, bh = 26;
           wingCardBoxes.push({ x: n.px - bw / 2, y: n.py - bh / 2, w: bw, h: bh });
-          ctx.shadowColor = col; ctx.shadowBlur = isHov || isSel ? 18 : 8;
-          ctx.fillStyle = 'rgba(17,20,30,0.92)'; ctx.strokeStyle = col;
-          ctx.lineWidth = isHov || isSel ? 2 : 1.3;
+          drawSmGlow(Math.max(bw * 0.55, 24), isHov || isSel ? 0.55 : 0.30);
+          ctx.fillStyle = 'rgba(17,20,30,0.94)'; ctx.strokeStyle = col;
+          ctx.lineWidth = isHov || isSel ? 2 : 1.35;
           ctx.beginPath(); ctx.roundRect(n.px - bw / 2, n.py - bh / 2, bw, bh, 7);
           ctx.fill(); ctx.stroke();
-          ctx.shadowBlur = 0; ctx.fillStyle = '#f8fafc';
+          ctx.fillStyle = '#f8fafc';
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(n.label, n.px, n.py);
           ctx.restore();
           return;
         } else if (n.kind === 'decision' || n.kind === 'entity') {
-          ctx.shadowColor = col; ctx.shadowBlur = isHov || isSel ? 16 : 9;
-          drawHex(n.px, n.py, r * 1.2);
+          drawSmGlow(r * (isHov || isSel ? 2.4 : 1.85), isHov || isSel ? 0.62 : 0.36);
+          drawHex(n.px, n.py, r * 1.16);
           ctx.fillStyle = 'rgba(15,23,42,0.92)'; ctx.fill();
-          ctx.strokeStyle = col; ctx.lineWidth = 1.7; ctx.stroke();
-          ctx.shadowBlur = 0;
-          drawHex(n.px, n.py, r * 0.52);
+          ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke();
+          drawHex(n.px, n.py, r * 0.48);
           ctx.fillStyle = col; ctx.fill();
         } else if (n.kind === 'handoff') {
-          ctx.shadowColor = col; ctx.shadowBlur = 12;
+          drawSmGlow(r * 2.2, 0.5);
           drawDiamond(n.px, n.py, r);
           ctx.fillStyle = 'rgba(15,23,42,0.92)'; ctx.fill();
           ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.stroke();
         } else {
-          ctx.shadowColor = col; ctx.shadowBlur = isHov || isSel ? 15 : 7;
+          drawSmGlow(r * (isHov || isSel ? 2.3 : 1.75), isHov || isSel ? 0.58 : 0.34);
           ctx.fillStyle = col;
           ctx.beginPath(); ctx.arc(n.px, n.py, r, 0, Math.PI * 2); ctx.fill();
         }
@@ -4635,44 +4966,57 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           ctx.stroke();
         }
       } else if (skin === 'astrolabe') {
-        const halo = ctx.createRadialGradient(n.px, n.py, 1, n.px, n.py, r * (isHov || isSel ? 3.2 : 2.1));
-        halo.addColorStop(0, col + '80'); halo.addColorStop(1, 'transparent');
-        ctx.fillStyle = halo;
-        ctx.beginPath(); ctx.arc(n.px, n.py, r * (isHov || isSel ? 3.2 : 2.1), 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = col; ctx.lineWidth = 1.2;
+        const astSpr = getGlowSprite(col, 0.25);
+        const astR = r * (isHov || isSel ? 2.8 : (layout === 'dandelion' ? 1.65 : 2.05));
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.55;
+        ctx.drawImage(astSpr, n.px - astR, n.py - astR, astR * 2, astR * 2);
+        ctx.restore();
+        ctx.strokeStyle = col; ctx.lineWidth = layout === 'dandelion' ? 1.0 : 1.2;
         if (n.kind === 'entity' || n.kind === 'decision') {
-          drawHex(n.px, n.py, r * 1.2); ctx.stroke();
+          drawHex(n.px, n.py, r * 1.15); ctx.stroke();
         } else {
-          ctx.beginPath(); ctx.arc(n.px, n.py, r * 1.2, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.arc(n.px, n.py, r * 1.15, 0, Math.PI * 2); ctx.stroke();
         }
         ctx.fillStyle = '#fff9ec';
         ctx.beginPath(); ctx.arc(n.px, n.py, r * 0.5, 0, Math.PI * 2); ctx.fill();
       } else {
-        // Nebula 3D, Synaptic Brain, Cyber Telemetry — multi-pass additive bloom (fast-path halo for zoomed-out dense graphs)
+        // Nebula 3D, Synaptic Brain, Cyber Telemetry — high-FPS cached soft glow sprite (zero glare washout & zero flat discs)
+        const isEntityHex = n.kind === 'entity' || (layout === 'kg' && n.kind === 'decision');
+        const isDand = layout === 'dandelion';
+        const glowScale = Math.max(0.28, 0.34 + tuneState.glow * 0.62) * (isDand ? 0.68 : (isEntityHex ? 0.76 : 1.0));
+        const glowR = r * (2.25 + act * 1.35 + (isHov || isSel ? 0.85 : 0)) * glowScale;
+        const spr = getGlowSprite(col, n.kind === 'wing' ? 0.52 : (isEntityHex ? 0.22 : 0.38));
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const glowScale = Math.max(0.28, 0.35 + tuneState.glow * 0.65);
-        const glowR = r * (2.5 + act * 1.5 + (isHov || isSel ? 0.9 : 0)) * glowScale;
-        ctx.globalAlpha = Math.min(1, alpha * Math.min(1.35, 0.45 + tuneState.glow * 0.55));
-        const gg = ctx.createRadialGradient(n.px, n.py, 0.5, n.px, n.py, glowR);
-        gg.addColorStop(0, '#ffffff');
-        gg.addColorStop(0.28, col);
-        gg.addColorStop(1, 'transparent');
-        ctx.fillStyle = gg;
-        ctx.beginPath(); ctx.arc(n.px, n.py, glowR, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = Math.min(1, alpha * (isEntityHex ? 0.64 : 0.86) * Math.min(1.3, 0.45 + tuneState.glow * 0.52));
+        ctx.drawImage(spr, n.px - glowR, n.py - glowR, glowR * 2, glowR * 2);
         ctx.restore();
 
-        if (n.kind === 'entity' || (layout === 'kg' && n.kind === 'decision')) {
-          drawHex(n.px, n.py, r * 0.95);
-          ctx.fillStyle = '#ffffff'; ctx.fill();
-          ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke();
+        if (isEntityHex) {
+          drawHex(n.px, n.py, r * 0.96);
+          ctx.fillStyle = 'rgba(12, 16, 32, 0.82)'; ctx.fill();
+          ctx.strokeStyle = isHov || isSel ? '#ffffff' : col;
+          ctx.lineWidth = isHov || isSel ? 1.85 : 1.45;
+          ctx.stroke();
+          ctx.fillStyle = '#fdf2f8';
+          ctx.beginPath(); ctx.arc(n.px, n.py, Math.max(1.2, r * 0.34), 0, Math.PI * 2); ctx.fill();
         } else if (n.kind === 'handoff') {
-          drawDiamond(n.px, n.py, r * 0.95);
-          ctx.fillStyle = '#ffffff'; ctx.fill();
-          ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke();
-        } else {
+          drawDiamond(n.px, n.py, r * 0.98);
+          ctx.fillStyle = 'rgba(10, 28, 28, 0.84)'; ctx.fill();
+          ctx.strokeStyle = isHov || isSel ? '#ffffff' : col;
+          ctx.lineWidth = 1.65; ctx.stroke();
           ctx.fillStyle = '#ffffff';
-          ctx.beginPath(); ctx.arc(n.px, n.py, r * 0.54, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(n.px, n.py, Math.max(1.3, r * 0.36), 0, Math.PI * 2); ctx.fill();
+        } else if (n.kind === 'wing') {
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(n.px, n.py, r * 0.58, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.35;
+          ctx.beginPath(); ctx.arc(n.px, n.py, r * 0.96, 0, Math.PI * 2); ctx.stroke();
+        } else {
+          ctx.fillStyle = isDand && n._atomicLeaf ? col : '#ffffff';
+          ctx.beginPath(); ctx.arc(n.px, n.py, r * (isDand && n._atomicLeaf ? 0.78 : 0.52), 0, Math.PI * 2); ctx.fill();
         }
 
         // Cyber target-lock reticle on hover, selected, or wing
@@ -4730,18 +5074,20 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       // Queue labels for priority collision-free pass (labelMode === 'off' suppresses ALL canvas text labels)
       const isSameNameWingEntity = n.kind === 'entity' && n.label === n.wing && layout !== 'kg';
+      const isDenseSphere = isObs || layout === 'dandelion';
       const showLbl = labelMode === 'off'
         ? false
-        : (isObs
+        : (isDenseSphere
           ? (labelMode === 'all'
             || isHov || isSel || isMatch || act > 0.35
+            || (!isObs && n.kind === 'wing')
             || ((hovered || selected) && activeSet && activeSet.has(n.id))
-            || (labelMode === 'auto' && n.kind === 'handoff' && zoom >= 0.82)
-            || (labelMode === 'auto' && zoom >= 1.45 && (n.kind === 'wing' || n.kind === 'session' || n.kind === 'entity')))
+            || (labelMode === 'auto' && n.kind === 'handoff' && zoom >= 1.25)
+            || (labelMode === 'auto' && zoom >= 1.42 && (n.kind === 'wing' || n.kind === 'session' || n.kind === 'entity')))
           : (labelMode === 'all'
             || isHov || isSel || isMatch || act > 0.35
             || n.kind === 'wing'
-            || (n.kind === 'handoff' && (layout === 'kg' || (labelMode === 'auto' && zoom >= 0.72)))
+            || (n.kind === 'handoff' && (layout === 'kg' || (labelMode === 'auto' && zoom >= 1.08)))
             || (!isSameNameWingEntity && n.kind === 'entity' && (layout === 'kg' || (labelMode === 'auto' && zoom >= 1.28)))
             || (labelMode === 'auto' && ((activeSet && activeSet.has(n.id) && !isSameNameWingEntity) || (n.kind === 'session' && zoom >= 1.15)))));
 
@@ -4757,13 +5103,14 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     pendingLabels.sort((a, b) => b.prio - a.prio);
     const placed = [...wingCardBoxes];
     pendingLabels.forEach(({ n, r, alpha, isHov, isSel, prio }) => {
+      const dispTxt = (isHov || isSel) ? n.label : (n._canvasLabel || n.label);
       const isBold = n.kind === 'wing' || n.kind === 'entity' || isHov || isSel;
       ctx.save();
       ctx.globalAlpha = Math.max(0.55, alpha);
       ctx.shadowBlur = 0;
       ctx.font = (isBold ? '600 ' : '400 ') + (n.kind === 'wing' ? '12.5px ' : '11.5px ')
         + (skin === 'blueprint' || skin === 'cyber' ? 'Consolas, ui-monospace, monospace' : '"Segoe UI", system-ui, sans-serif');
-      const tw = ctx.measureText(n.label).width;
+      const tw = ctx.measureText(dispTxt).width;
       const lx = n.px - tw * 0.5 - 4;
       const ly = n.py + r + 4;
       const lw = tw + 8;
@@ -4773,7 +5120,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         placed.push({ x: lx, y: ly, w: lw, h: lh });
         ctx.fillStyle = isHov || isSel ? '#ffffff' : (skin === 'astrolabe' ? '#f3e5c8' : '#e2e8f0');
         ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-        ctx.fillText(n.label, n.px, ly + 1);
+        ctx.fillText(dispTxt, n.px, ly + 1);
       }
       ctx.restore();
     });
@@ -5274,6 +5621,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const ranked = [];
 
     NODES.forEach(n => {
+      if (n._atomicLeaf && !n._parentSessionId && !isAtomicAllowed()) return;
       const res = scoreAndExtractSnippet(n, ql, qNorm, tokens, normTokens);
       if (res.score > 0.35) {
         const vis = isNodeVisible(n);
@@ -5457,15 +5805,19 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     });
   }
 
+  function resolveJumpNode(n) {
+    if (!n) return null;
+    if (n._atomicLeaf && !isAtomicAllowed()) {
+      if (n._parentSessionId && BY_ID.has(n._parentSessionId)) return BY_ID.get(n._parentSessionId);
+      if (n.wing && BY_ID.has('wing:' + n.wing)) return BY_ID.get('wing:' + n.wing);
+    }
+    return n;
+  }
+
   function ensureNodeVisibleForJump(n) {
     if (!n) return;
     let changed = false;
-    if (n._atomicLeaf && !isAtomicAllowed()) {
-      tuneState.obsAtomic = true;
-      syncTuneUI();
-      changed = true;
-    }
-    if (!filterState.kinds.has(n.kind)) {
+    if (!n._atomicLeaf && !filterState.kinds.has(n.kind)) {
       filterState.kinds.add(n.kind);
       changed = true;
     }
@@ -5510,7 +5862,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
   }
 
-  function selectSearchResult(node) {
+  function selectSearchResult(rawNode) {
+    const node = resolveJumpNode(rawNode);
     if (!node) return;
     ensureNodeVisibleForJump(node);
     openInspector(node);
@@ -5689,14 +6042,18 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     if (ranked.length) {
       ranked.slice(0, 4).forEach((item, i) => {
-        setTimeout(() => firePulse(item.node, Math.max(W, H) * 0.45), i * 95);
-        activated.set(item.node.id, 1.0);
+        const pNode = resolveJumpNode(item.node);
+        if (!pNode) return;
+        setTimeout(() => firePulse(pNode, Math.max(W, H) * 0.45), i * 95);
+        activated.set(pNode.id, 1.0);
       });
-      const top = ranked[0].node;
-      ensureNodeVisibleForJump(top);
-      openInspector(top);
-      focusNode(top);
-      if (layout === 'radial') { egoCenterId = top.id; computeLayoutTargets(false); }
+      const top = resolveJumpNode(ranked[0].node);
+      if (top) {
+        ensureNodeVisibleForJump(top);
+        openInspector(top);
+        focusNode(top);
+        if (layout === 'radial') { egoCenterId = top.id; computeLayoutTargets(false); }
+      }
     }
     closeSearchDropdown();
   }
@@ -6004,12 +6361,15 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     let groups = [];
     if (groupBy === 'role') {
-      groups = OBSIDIAN_CLASSIC_ROLE_GROUPS.map(g => ({
-        ...g,
-        count: counts.get(g.key) || 0,
-        visible: isObsGroupVisible(g.key),
-        canToggle: true,
-      }));
+      const atomicOn = isAtomicAllowed();
+      groups = OBSIDIAN_CLASSIC_ROLE_GROUPS
+        .filter(g => atomicOn || (g.key !== 'role:outcome' && g.key !== 'role:task' && g.key !== 'role:tag'))
+        .map(g => ({
+          ...g,
+          count: counts.get(g.key) || 0,
+          visible: isObsGroupVisible(g.key),
+          canToggle: true,
+        }));
     } else if (groupBy === 'source') {
       groups = OBSIDIAN_SOURCE_GROUPS.map(g => ({
         ...g,
@@ -6202,6 +6562,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     layout = nextLayout;
     if (layout !== 'dandelion' && obsidianSim.timelapseActive) stopObsidianTimelapse();
     if (layout === 'dandelion' && prevLayout !== 'dandelion') obsidianSimForceFresh = true;
+    if ((prevLayout === 'dandelion') !== (layout === 'dandelion')) {
+      obsLegendSig = '';
+      buildFilterUI();
+    }
     document.querySelectorAll('#layout-pills .pill').forEach(b => b.classList.toggle('active', b.dataset.layout === layout));
     computeLayoutTargets(false);
     if (!(opts && opts.skipFit)) {
@@ -6288,7 +6652,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     dockCollapsed = typeof forceState === 'boolean' ? forceState : !dockCollapsed;
     if (pillDock) pillDock.classList.toggle('dock-collapsed', dockCollapsed);
     if (btnDockToggle) {
-      btnDockToggle.textContent = '⊞';
+      btnDockToggle.textContent = '⊞ Bar';
       btnDockToggle.classList.toggle('active', !dockCollapsed);
     }
     syncHudBounds();
@@ -6410,8 +6774,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       kinds: Array.from(filterState.kinds),
       hasAtomicKindsV2: true,
       hasCleanHudV3: true,
+      hasCleanGraphV4: true,
       userOffsets: serializeOffsets(),
-      tune: { ...tuneState, obsEngineV3: 3 },
+      tune: { ...tuneState, obsAtomic: false, obsEngineV3: 3 },
     };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -6485,19 +6850,16 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       } else {
         toggleDock(true, { skipSave: true });
       }
-      if (Array.isArray(saved.layers)) {
+      if (saved.hasCleanGraphV4 && Array.isArray(saved.layers)) {
         const nextLayers = saved.layers.filter(l => VALID_LAYERS_LIST.includes(l));
         if (nextLayers.length || saved.layers.length === 0) {
           filterState.layers = new Set(nextLayers);
         }
       }
-      if (Array.isArray(saved.kinds)) {
+      if (saved.hasCleanGraphV4 && Array.isArray(saved.kinds)) {
         const nextKinds = saved.kinds.filter(k => VALID_KINDS_LIST.includes(k));
         if (nextKinds.length || saved.kinds.length === 0) {
           filterState.kinds = new Set(nextKinds);
-          if (!saved.hasAtomicKindsV2) {
-            ATOMIC_KINDS_SET.forEach(ak => filterState.kinds.add(ak));
-          }
         }
       }
       if (saved.userOffsets) {
@@ -6525,7 +6887,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (Number.isFinite(Number(st.obsCenter))) tuneState.obsCenter = Math.max(0.25, Math.min(2.2, Number(st.obsCenter)));
         if (Number.isFinite(Number(st.obsRepel))) tuneState.obsRepel = Math.max(0.35, Math.min(2.2, Number(st.obsRepel)));
         if (Number.isFinite(Number(st.obsDist))) tuneState.obsDist = Math.max(0.5, Math.min(1.9, Number(st.obsDist)));
-        if (typeof st.obsAtomic === 'boolean') tuneState.obsAtomic = st.obsAtomic;
+        tuneState.obsAtomic = false;
       }
     }
     syncTuneUI();
@@ -6571,7 +6933,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     } else if (explicitBootLayout) {
       layout = BOOT.defaultLayout;
     } else if (!fromHashChange && saved && VALID_LAYOUTS_SET.has(saved.layout)) {
-      if (!saved.hasCleanHudV3 && !isObsidianSkin(skin) && saved.layout === 'dandelion') {
+      if (!saved.hasCleanGraphV4 && !isObsidianSkin(skin) && skin !== 'dendrites' && (saved.layout === 'dandelion' || saved.layout === 'dendrites')) {
         layout = BOOT.defaultLayout || 'force3d';
       } else {
         layout = saved.layout;
@@ -6987,33 +7349,40 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }, { passive: false });
 
   function selectUserSkin(nextSkin) {
-    const wasObs = isObsidianSkin();
+    const prevSkin = skin;
     applySkin(nextSkin, { fromSkinPill: true });
-    if (isObsidianSkin(nextSkin)) {
+    if (isObsidianSkin(skin)) {
       if (layout !== 'dandelion') {
-        prevLayoutBeforeObsidian = layout;
-        autoSwitchedToDandelion = true;
+        if (!autoSwitchedLayout) prevLayoutBeforeAuto = layout;
+        autoSwitchedLayout = 'dandelion';
         applyLayout('dandelion');
       } else {
         computeLayoutTargets(false);
         fitVisibleCamera();
       }
-    } else if (nextSkin === 'dendrites') {
-      autoSwitchedToDandelion = false;
-      if (layout !== 'dendrites') applyLayout('dendrites');
-      else { computeLayoutTargets(false); fitVisibleCamera(); }
-    } else if (wasObs && layout === 'dandelion' && autoSwitchedToDandelion) {
-      const restoreL = (prevLayoutBeforeObsidian && prevLayoutBeforeObsidian !== 'dandelion') ? prevLayoutBeforeObsidian : 'force3d';
-      autoSwitchedToDandelion = false;
+    } else if (skin === 'dendrites') {
+      if (layout !== 'dendrites') {
+        if (!autoSwitchedLayout) prevLayoutBeforeAuto = layout;
+        autoSwitchedLayout = 'dendrites';
+        applyLayout('dendrites');
+      } else {
+        computeLayoutTargets(false);
+        fitVisibleCamera();
+      }
+    } else if (autoSwitchedLayout && layout === autoSwitchedLayout) {
+      const restoreL = (prevLayoutBeforeAuto && prevLayoutBeforeAuto !== 'dandelion' && prevLayoutBeforeAuto !== 'dendrites')
+        ? prevLayoutBeforeAuto
+        : 'force3d';
+      autoSwitchedLayout = null;
       applyLayout(restoreL);
-    } else if (wasObs) {
+    } else if (isObsidianSkin(prevSkin) || prevSkin === 'brain' || skin === 'brain') {
       computeLayoutTargets(false);
       fitVisibleCamera();
     }
   }
 
   function selectUserLayout(nextLayout) {
-    autoSwitchedToDandelion = false;
+    autoSwitchedLayout = null;
     applyLayout(nextLayout);
   }
 
@@ -7351,8 +7720,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       Math.abs(tuneState.obsCenter - DEFAULT_TUNE.obsCenter) > 0.01 ||
       Math.abs(tuneState.obsRepel - DEFAULT_TUNE.obsRepel) > 0.01 ||
       Math.abs(tuneState.obsDist - DEFAULT_TUNE.obsDist) > 0.01 ||
-      tuneState.obsOrphans !== DEFAULT_TUNE.obsOrphans ||
-      tuneState.obsAtomic !== DEFAULT_TUNE.obsAtomic
+      tuneState.obsOrphans !== DEFAULT_TUNE.obsOrphans
     );
   }
 
@@ -7385,7 +7753,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (tuneObsRepelVal) tuneObsRepelVal.textContent = `${tuneState.obsRepel.toFixed(2)}×`;
     if (tuneObsDistVal) tuneObsDistVal.textContent = `${tuneState.obsDist.toFixed(2)}×`;
     if (tuneObsOrphansEl) tuneObsOrphansEl.checked = Boolean(tuneState.obsOrphans);
-    if (tuneObsAtomicEl) tuneObsAtomicEl.checked = Boolean(tuneState.obsAtomic);
 
     // Context-aware Studio visibility: NEVER expose Obsidian backdrop controls on non-Obsidian skins!
     const isObsSkin = isObsidianSkin();
@@ -7480,10 +7847,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       const nextO = Boolean(patch.obsOrphans);
       if (nextO !== tuneState.obsOrphans) { tuneState.obsOrphans = nextO; needsLayout = true; needsFit = true; }
     }
-    if (patch.obsAtomic !== undefined) {
-      const nextA = Boolean(patch.obsAtomic);
-      if (nextA !== tuneState.obsAtomic) { tuneState.obsAtomic = nextA; needsLayout = true; needsFit = true; }
-    }
+    tuneState.obsAtomic = false;
     syncTuneUI();
     syncLabelsBtn();
     syncEntitiesBtn();
@@ -7565,7 +7929,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   if (tuneObsRepelEl) tuneObsRepelEl.addEventListener('input', () => setTune({ obsRepel: parseFloat(tuneObsRepelEl.value) }));
   if (tuneObsDistEl) tuneObsDistEl.addEventListener('input', () => setTune({ obsDist: parseFloat(tuneObsDistEl.value) }));
   if (tuneObsOrphansEl) tuneObsOrphansEl.addEventListener('change', () => setTune({ obsOrphans: tuneObsOrphansEl.checked }));
-  if (tuneObsAtomicEl) tuneObsAtomicEl.addEventListener('change', () => setTune({ obsAtomic: tuneObsAtomicEl.checked }));
   if (btnObsTimelapse) {
     btnObsTimelapse.addEventListener('click', () => {
       if (obsidianSim.timelapseActive) stopObsidianTimelapse();
@@ -7773,6 +8136,19 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     obsPinnedGroup = null;
     obsHoverGroup = null;
     obsLegendSig = '';
+    tuneState.speed = DEFAULT_TUNE.speed;
+    tuneState.spread = DEFAULT_TUNE.spread;
+    tuneState.size = DEFAULT_TUNE.size;
+    tuneState.glow = DEFAULT_TUNE.glow;
+    tuneState.edges = DEFAULT_TUNE.edges;
+    tuneState.order = DEFAULT_TUNE.order;
+    tuneState.geometry = DEFAULT_TUNE.geometry;
+    tuneState.seed = DEFAULT_TUNE.seed;
+    tuneState.obsCenter = DEFAULT_TUNE.obsCenter;
+    tuneState.obsRepel = DEFAULT_TUNE.obsRepel;
+    tuneState.obsDist = DEFAULT_TUNE.obsDist;
+    tuneState.obsAtomic = false;
+    syncTuneUI();
     labelMode = 'auto';
     hopMode = 0;
     btnHop.textContent = 'Hop: Off';
