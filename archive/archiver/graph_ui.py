@@ -1,6 +1,6 @@
 """100% self-contained, zero-CDN HTML/CSS/Canvas2D renderer for the Memory & Session Graph Explorer.
 
-Supports all 6 live-switchable visual aesthetics (skins) × 6 independent layouts = 36 combinations,
+Supports 8 live-switchable visual aesthetics (skins) × 8 independent spatial layouts = 64 combinations,
 5 edge layers (including client-side bilingual TF-IDF semantic similarity), command-palette search
 with radial retrieval pulses, collapsible filters & dock, open-items backlog filter, localStorage &
 URL hash persistence, cursor-anchored zoom, cluster dive, and an RTL-friendly slide-over inspector.
@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-VALID_SKINS = ("nebula", "supermemory", "blueprint", "brain", "astrolabe", "cyber", "dendrites", "obsidian", "obsidian_classic")
+VALID_SKINS = ("nebula", "supermemory", "blueprint", "brain", "astrolabe", "cyber", "dendrites", "obsidian")
 VALID_LAYOUTS = ("force3d", "orbital", "dendrites", "dandelion", "tree", "timeline", "radial", "kg")
 
 
@@ -30,13 +30,14 @@ def render_graph_html(
     showcase_available: bool = False,
     docs_href: str = "/docs",
 ) -> str:
-    skin = default_skin if default_skin in VALID_SKINS else "nebula"
+    del showcase_available  # Kept in signature for caller backwards compatibility
+    norm_skin = "obsidian" if default_skin == "obsidian_classic" else default_skin
+    skin = norm_skin if norm_skin in VALID_SKINS else "nebula"
     layout = default_layout if default_layout in VALID_LAYOUTS else "force3d"
     boot_cfg = {
         "mode": mode,
         "defaultSkin": skin,
         "defaultLayout": layout,
-        "showcaseAvailable": bool(showcase_available),
         "docsHref": docs_href,
     }
     return _HTML_TEMPLATE.replace("__TITLE__", title).replace(
@@ -137,8 +138,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     --glass-border: rgba(45, 212, 191, 0.24);
     --glass-border-hi: rgba(56, 189, 248, 0.60);
   }
-  [data-skin="obsidian"],
-  [data-skin="obsidian_classic"] {
+  [data-skin="obsidian"] {
     --bg-base: #1b1c20;
     --glass-bg: rgba(28, 29, 34, 0.92);
     --glass-strong: rgba(22, 23, 27, 0.98);
@@ -148,8 +148,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     --glass-border: rgba(255, 255, 255, 0.13);
     --glass-border-hi: rgba(139, 124, 246, 0.55);
   }
-  [data-skin="obsidian"][data-obs-style="midnight"],
-  [data-skin="obsidian_classic"][data-obs-style="midnight"] {
+  [data-skin="obsidian"][data-obs-style="midnight"] {
     --bg-base: #080a11;
     --glass-bg: rgba(12, 14, 22, 0.92);
     --glass-strong: rgba(9, 11, 18, 0.98);
@@ -158,8 +157,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     --accent-text: #dbeafe;
     --glass-border-hi: rgba(122, 162, 247, 0.55);
   }
-  [data-skin="obsidian"][data-obs-style="project"],
-  [data-skin="obsidian_classic"][data-obs-style="project"] {
+  [data-skin="obsidian"][data-obs-style="project"] {
     --bg-base: #14151b;
     --glass-bg: rgba(22, 24, 31, 0.92);
     --glass-strong: rgba(17, 18, 24, 0.98);
@@ -222,8 +220,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     box-shadow: 0 22px 48px rgba(0, 0, 0, 0.82);
     display: none; flex-direction: column; gap: 3px;
   }
-  [data-skin="obsidian"] .hud-pop,
-  [data-skin="obsidian_classic"] .hud-pop {
+  [data-skin="obsidian"] .hud-pop {
     background-color: rgba(24, 25, 30, 0.985);
   }
   [data-skin="astrolabe"] .hud-pop {
@@ -659,14 +656,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     box-shadow: 0 0 8px var(--accent); display: none;
   }
   #btn-tune.is-tuned .tune-dot { display: inline-block; }
-  .tune-showcase-link {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    padding: 8px 10px; border-radius: 9px; text-decoration: none;
-    background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(192, 132, 252, 0.18));
-    border: 1px solid var(--glass-border-hi); color: var(--text-main);
-    font-size: 12px; font-weight: 600; transition: filter 0.15s, transform 0.12s;
-  }
-  .tune-showcase-link:hover { filter: brightness(1.16); transform: translateY(-1px); }
   .insp-head {
     padding: 13px 14px 10px; border-bottom: 1px solid var(--glass-border);
     display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
@@ -789,7 +778,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     font-size: 11px; color: var(--text-muted); white-space: nowrap;
   }
   .telemetry strong { color: var(--text-main); font-weight: 600; }
-  #stat-hint { display: none; }
 
   .canvas-dock {
     position: fixed; bottom: 12px; right: 12px; z-index: 42;
@@ -823,7 +811,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   @media (max-width: 860px) {
     .filters-panel { width: 250px; }
     .inspector { width: calc(100vw - 24px); }
-    #stat-hint { display: none; }
   }
 </style>
 </head>
@@ -873,17 +860,15 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       </div>
 
       <div class="hud-right">
-        <button id="btn-entities-bar" type="button" class="btn btn-sm" title="1-click hide or show KG Entity nodes (shortcut: E)">Entities: On</button>
-        <button id="btn-tasks-bar" type="button" class="btn btn-sm" title="1-click hide or show Open Tasks &amp; task badges on the graph (shortcut: O)">Open: On</button>
+        <button id="btn-entities" type="button" class="btn btn-sm" title="1-click hide or show KG Entity nodes (shortcut: E)">Entities: On</button>
+        <button id="btn-tasks" type="button" class="btn btn-sm" title="1-click show or hide Open Task badges on sessions &amp; task dots in Second Brain (shortcut: O)">Open: On</button>
 
-        <!-- Unified Visibility & Layers Menu (all show/hide controls together in one clean popover) -->
+        <!-- Unified Visibility & Layers Menu -->
         <div id="view-menu-wrap" class="hud-menu-wrap">
-          <button id="btn-view-menu" type="button" class="btn" title="Show / Hide Entities (E), Open Tasks (O), Labels (L), Hop focus &amp; Edge Layers">👁 View <span class="view-dot"></span> ▾</button>
+          <button id="btn-view-menu" type="button" class="btn" title="Labels (L), Hop focus, Retrieval Pulse &amp; Edge Layers">👁 View <span class="view-dot"></span> ▾</button>
           <div id="pop-view" class="hud-pop hud-pop-right" role="menu" aria-label="Visibility and layer controls">
-            <div class="pop-sec-lbl">Quick Visibility</div>
+            <div class="pop-sec-lbl">Labels &amp; Focus</div>
             <div class="view-quick-grid">
-              <button id="btn-entities" type="button" class="btn btn-sm" style="justify-content:center" title="Hide or show KG Entity nodes (shortcut: E)">Entities: On</button>
-              <button id="btn-tasks-pop" type="button" class="btn btn-sm" style="justify-content:center" title="Hide or show Open Tasks &amp; yellow task badges (shortcut: O)">Open: On</button>
               <button id="btn-labels" type="button" class="btn btn-sm" style="justify-content:center" title="Cycle canvas text labels: Auto → Minimal → Off → All (shortcut: L)">Labels: Auto</button>
               <button id="btn-hop" type="button" class="btn btn-sm" style="justify-content:center" title="Isolate 1-hop or 2-hop neighborhood">Hop: Off</button>
             </div>
@@ -1044,25 +1029,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   <div id="tune-obsidian-sec" class="tune-sec" style="display:none;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-      <strong id="tune-obs-sec-title" style="font-family:var(--font-display);font-size:12px;color:var(--accent-text);">🕸 Obsidian Style &amp; Physics</strong>
+      <strong id="tune-obs-sec-title" style="font-family:var(--font-display);font-size:12px;color:var(--accent-text);">🕸 Second-Brain Force Physics</strong>
       <span id="tune-obs-badge" class="badge">Classic</span>
-    </div>
-    <div id="tune-obs-style-row" class="tune-row">
-      <div class="tune-row-head"><span>Obsidian Preset</span></div>
-      <select id="tune-obs-style" class="tune-select" title="Choose Obsidian canvas preset">
-        <option value="charcoal">🌗 Classic Charcoal (#1e1e1e + Roles + Halo)</option>
-        <option value="midnight">🌌 Midnight Cosmos (Deep Obsidian + MOC Bouquets)</option>
-        <option value="project">🎨 Slate Wings (#16171d + Project Hues)</option>
-      </select>
-    </div>
-    <div id="tune-obs-groupby-row" class="tune-row">
-      <div class="tune-row-head"><span>Color &amp; Group By</span></div>
-      <select id="tune-obs-groupby" class="tune-select" title="Choose what node colors &amp; Groups legend represent">
-        <option value="project">Project Wing (MOC Bouquets)</option>
-        <option value="role">Memory Role (Hub / Session / Decision / Task…)</option>
-        <option value="source">AI Client (Antigravity / Claude / Codex)</option>
-        <option value="status">Task &amp; Vault Status (Backlog / Clean / Partial)</option>
-      </select>
     </div>
     <div id="tune-obs-physics-wrap" style="display:flex;flex-direction:column;gap:7px;">
       <div class="tune-row">
@@ -1088,13 +1056,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div class="tune-sec" style="display:flex;flex-direction:row;gap:6px;">
     <button id="btn-export-png" type="button" class="btn" style="flex:1;justify-content:center;" title="Download current canvas snapshot as PNG">📷 Save PNG</button>
     <button id="btn-refresh" type="button" class="btn" style="display:none;flex:1;justify-content:center;" title="Reload live data from SQLite &amp; MemPalace">↻ Refresh</button>
-  </div>
-
-  <div id="tune-showcase-sec" class="tune-sec" style="display:none;">
-    <a id="btn-open-showcase" class="tune-showcase-link" href="/showcase" target="_blank" rel="noopener" title="Explore interactive Brain &amp; Second-Brain Showcase concepts">
-      <span>🧠 Brain &amp; Layout Showcase</span>
-      <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--accent-text);">8 Live ↗</span>
-    </a>
   </div>
 </aside>
 
@@ -1155,7 +1116,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div class="telemetry">
     <span><strong id="stat-nodes">0</strong> nodes · <strong id="stat-edges">0</strong> links</span>
     <span id="stat-fps">60 FPS</span>
-    <span id="stat-hint"></span>
   </div>
 </div>
 
@@ -1204,13 +1164,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const statNodes = document.getElementById('stat-nodes');
   const statEdges = document.getElementById('stat-edges');
   const statFps = document.getElementById('stat-fps');
-  const statHint = document.getElementById('stat-hint');
   const btnRefresh = document.getElementById('btn-refresh');
   const btnHop = document.getElementById('btn-hop');
   const btnEntities = document.getElementById('btn-entities');
-  const btnEntitiesBar = document.getElementById('btn-entities-bar');
-  const btnTasksBar = document.getElementById('btn-tasks-bar');
-  const btnTasksPop = document.getElementById('btn-tasks-pop');
+  const btnTasks = document.getElementById('btn-tasks');
   const btnLabels = document.getElementById('btn-labels');
   const btnMotion = document.getElementById('btn-motion');
   const btnFilters = document.getElementById('btn-filters');
@@ -1252,13 +1209,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const tuneEdgesVal = document.getElementById('tune-edges-val');
   const tuneGlowRow = document.getElementById('tune-glow-row');
   const tuneObsSec = document.getElementById('tune-obsidian-sec');
-  const tuneObsSecTitle = document.getElementById('tune-obs-sec-title');
-  const tuneObsStyleRow = document.getElementById('tune-obs-style-row');
-  const tuneObsGroupByRow = document.getElementById('tune-obs-groupby-row');
-  const tuneObsPhysicsWrap = document.getElementById('tune-obs-physics-wrap');
   const tuneObsBadge = document.getElementById('tune-obs-badge');
-  const tuneObsStyleEl = document.getElementById('tune-obs-style');
-  const tuneObsGroupByEl = document.getElementById('tune-obs-groupby');
   const tuneObsCenterEl = document.getElementById('tune-obs-center');
   const tuneObsRepelEl = document.getElementById('tune-obs-repel');
   const tuneObsDistEl = document.getElementById('tune-obs-dist');
@@ -1277,7 +1228,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const btnObsLegClear = document.getElementById('btn-obs-leg-clear');
   const btnObsLegToggle = document.getElementById('btn-obs-leg-toggle');
   const btnDocs = document.getElementById('btn-docs');
-  const btnOpenShowcase = document.getElementById('btn-open-showcase');
   const btnSkinMenu = document.getElementById('btn-skin-menu');
   const popSkin = document.getElementById('pop-skin');
   const lblSkinCur = document.getElementById('lbl-skin-cur');
@@ -1312,11 +1262,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   const STORAGE_KEY = 'memory_graph_state_v1';
-  const VALID_SKINS_SET = new Set(['nebula', 'supermemory', 'blueprint', 'brain', 'astrolabe', 'cyber', 'dendrites', 'obsidian', 'obsidian_classic']);
+  const VALID_SKINS_SET = new Set(['nebula', 'supermemory', 'blueprint', 'brain', 'astrolabe', 'cyber', 'dendrites', 'obsidian']);
   const VALID_LAYOUTS_SET = new Set(['force3d', 'orbital', 'dendrites', 'dandelion', 'tree', 'timeline', 'radial', 'kg']);
   const VALID_LAYERS_LIST = ['structure', 'decisions', 'kg', 'tunnels', 'similarity'];
   const VALID_KINDS_LIST = ['wing', 'session', 'decision', 'handoff', 'entity', 'outcome', 'task', 'tag'];
-  const ATOMIC_KINDS_SET = new Set(['outcome', 'task', 'tag']);
 
   // Runtime state (preserved across skin & layout switches!)
   let skin = BOOT.defaultSkin || 'nebula';
@@ -1377,7 +1326,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     obsRepel: 1.0,
     obsDist: 1.0,
     obsOrphans: true,
-    obsAtomic: false,
   });
   const VALID_TUNE_ORDERS = new Set(['chrono', 'latest', 'weight', 'source', 'kind', 'shuffle']);
   const VALID_TUNE_GEOMS = new Set(['balanced', 'spiral', 'compact']);
@@ -2188,6 +2136,14 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     document.querySelectorAll('#filters-panel input[data-flt], #quick-layers input[data-flt]').forEach(cb => {
       cb.addEventListener('change', () => {
         const grp = cb.dataset.flt;
+        if (grp === 'kind' && cb.value === 'task') {
+          toggleOpenTasks(cb.checked);
+          return;
+        }
+        if (grp === 'kind' && cb.value === 'entity') {
+          toggleEntities(cb.checked);
+          return;
+        }
         const setMap = { layer: filterState.layers, kind: filterState.kinds, wing: filterState.wings, source: filterState.sources, status: filterState.statuses };
         const target = setMap[grp];
         if (cb.checked) target.add(cb.value); else target.delete(cb.value);
@@ -2195,10 +2151,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           if (other !== cb) other.checked = cb.checked;
         });
         if (grp === 'wing') buildProjectPills();
-        if (grp === 'kind') {
-          syncEntitiesBtn();
-          syncTasksBtn();
-        }
         syncTopMenus();
         obsLegendSig = '';
         if (grp !== 'layer' || layout === 'dandelion') {
@@ -2329,7 +2281,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   // ---------------------------------------------------------------------------
-  // 6 INDEPENDENT LAYOUT ENGINES (3D Force, Solar Rings, Palace Tree, Timeline, Radial Ego, KG Triples)
+  // 8 INDEPENDENT LAYOUT ENGINES (3D Force, Solar Rings, Dendrite Web, Second Brain, Palace Tree, Timeline, Radial Ego, KG Triples)
   // ---------------------------------------------------------------------------
   function permuteWingsForSeed(wingsArr) {
     if (!tuneState.seed || wingsArr.length <= 1) return [...wingsArr];
@@ -3165,8 +3117,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   };
 
   function isObsidianSkin(s) {
-    const k = s !== undefined ? s : skin;
-    return k === 'obsidian' || k === 'obsidian_classic';
+    return (s !== undefined ? s : skin) === 'obsidian';
   }
 
   function isObsidianMode() {
@@ -3606,7 +3557,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       applyLayout('dandelion');
     }
     motionPaused = false;
-    btnMotion.textContent = 'Pause';
+    btnMotion.textContent = '⏸';
     btnMotion.classList.remove('active');
 
     // Temporarily clear timelapse filter to collect full chronological visible order
@@ -4568,8 +4519,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (alpha < 0.025) return;
 
       let col = a.hue || '#38bdf8';
-      if (skin === 'obsidian') col = isFocusedHighlight ? (a.hue || '#93c5fd') : (e.layer === 'structure' ? (a.hue || '#7aa2f7') : '#8b95b0');
-      else if (skin === 'astrolabe') col = isKg ? '#f5d08a' : (isSim ? '#e5a95c' : '#c9ab72');
+      if (skin === 'astrolabe') col = isKg ? '#f5d08a' : (isSim ? '#e5a95c' : '#c9ab72');
       else if (skin === 'blueprint') col = e.layer === 'decisions' ? '#fbbf24' : (isKg ? '#f472b6' : (isSim ? '#a78bfa' : '#22d3ee'));
       else if (skin === 'cyber') col = e.layer === 'tunnels' ? '#ff2bd6' : (isKg ? '#39ff14' : (e.layer === 'decisions' ? '#ffb800' : (isSim ? '#a855f7' : '#00f5ff')));
       else if (e.layer === 'decisions') col = '#f59e0b';
@@ -4589,19 +4539,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       let cx = (a.px + b.px) * 0.5, cy = (a.py + b.py) * 0.5;
       const isOrganicDendrite = (skin === 'dendrites' || layout === 'dendrites') && !isKg;
-      if (skin === 'obsidian' || layout === 'dandelion') {
-        // Razor-thin straight hairlines matching Obsidian Second-Brain Graph View
-        ctx.setLineDash(expired ? [3, 4] : []);
-        ctx.lineWidth = isFocusedHighlight ? 1.35 : 0.72;
-        if (!isFocusedHighlight && skin === 'obsidian') {
-          ctx.globalAlpha = Math.min(0.46, alpha * 0.82);
-        }
-        ctx.beginPath();
-        ctx.moveTo(a.px, a.py);
-        ctx.lineTo(b.px, b.py);
-        ctx.stroke();
-        e._cx = cx; e._cy = cy;
-      } else if (skin === 'cyber' && layout !== 'timeline' && !isSim) {
+      if (skin === 'cyber' && layout !== 'timeline' && !isSim) {
         const midX = (a.px + b.px) * 0.5;
         ctx.beginPath();
         ctx.moveTo(a.px, a.py); ctx.lineTo(midX, a.py); ctx.lineTo(midX, b.py); ctx.lineTo(b.px, b.py);
@@ -5025,7 +4963,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           ctx.lineWidth = 1.15;
           ctx.beginPath(); ctx.arc(n.px, n.py, r * 0.96, 0, Math.PI * 2); ctx.stroke();
         }
-      } else if (isObsidianSkin() || isObs) {
+      } else if (isObs) {
         // Pure flat matte Obsidian circle (zero neon bloom, subtle dark separator ring on Wing Hubs & checkpoint ring on Handoffs)
         ctx.fillStyle = col;
         ctx.beginPath();
@@ -5126,31 +5064,36 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         ctx.setLineDash([]);
       }
 
-      // Open Tasks amber arc & count badge: ONLY shown when Open Tasks are enabled AND Backlog filter is active (or on single hovered/selected node)
-      if (!isObs && filterState.kinds.has('task') && n.kind === 'session' && hasOpenItems(n) && (openItemsOnly || isHov || isSel)) {
+      // Open Tasks amber arc & count badge:
+      // - In all 7 structured layouts (any skin, including Obsidian): shown deterministically on every open-task session whenever Open: On.
+      // - In Second Brain (dandelion), open tasks expand into individual amber leaf dots, so session badges appear when Backlog solo mode is active.
+      // - Completely hidden (0 hover/selection ghosts) whenever Open: Off.
+      const showOpenBadge = filterState.kinds.has('task')
+        && n.kind === 'session'
+        && hasOpenItems(n)
+        && (layout !== 'dandelion' || openItemsOnly);
+      if (showOpenBadge) {
         ctx.save();
         const arcR = r + ((n.is_partial || n.status === 'needs_export') ? 5.2 : 3.6);
         ctx.strokeStyle = '#f59e0b';
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = isObs ? 1.35 : 1.6;
         ctx.setLineDash([3, 2]);
         ctx.beginPath();
         ctx.arc(n.px, n.py, arcR, -Math.PI * 0.88, -Math.PI * 0.12);
         ctx.stroke();
         ctx.setLineDash([]);
-        if (labelMode !== 'off' && (openItemsOnly || isHov || isSel)) {
-          const bx = n.px + (r + 3.5) * 0.72;
-          const by = n.py - (r + 3.5) * 0.72;
-          const cntTxt = String(n.open_items.length);
-          const br = cntTxt.length > 1 ? 6.8 : 5.6;
-          ctx.fillStyle = 'rgba(28, 20, 6, 0.94)';
-          ctx.strokeStyle = '#f59e0b';
-          ctx.lineWidth = 1.1;
-          ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#fde68a';
-          ctx.font = '700 8.5px Consolas, ui-monospace, monospace';
-          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText(cntTxt, bx, by + 0.5);
-        }
+        const bx = n.px + (r + 3.5) * 0.72;
+        const by = n.py - (r + 3.5) * 0.72;
+        const cntTxt = String(n.open_items.length);
+        const br = cntTxt.length > 1 ? 6.8 : 5.6;
+        ctx.fillStyle = isObs ? 'rgba(26, 22, 14, 0.96)' : 'rgba(28, 20, 6, 0.94)';
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fde68a';
+        ctx.font = '700 8.5px Consolas, ui-monospace, monospace';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(cntTxt, bx, by + 0.5);
         ctx.restore();
       }
 
@@ -5729,10 +5672,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     return ranked;
   }
 
-  function runLocalSearch(q) {
-    return searchLocalAll(q).filter(item => !item.hiddenByFilter);
-  }
-
   function positionSearchDropdown() {
     if (!searchWrap || !searchDropdown) return;
     const wrapRect = searchWrap.getBoundingClientRect();
@@ -6290,9 +6229,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     if (btnViewMenu) {
-      const hasCustomView = !filterState.kinds.has('entity')
-        || !filterState.kinds.has('task')
-        || labelMode !== 'auto'
+      const hasCustomView = labelMode !== 'auto'
         || hopMode > 0
         || filterState.layers.size < VALID_LAYERS_LIST.length;
       btnViewMenu.classList.toggle('has-dot', hasCustomView);
@@ -6370,6 +6307,14 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function toggleObsGroupVisibility(gKey) {
+    if (gKey === 'role:task') {
+      toggleOpenTasks(!filterState.kinds.has('task'));
+      return;
+    }
+    if (gKey === 'role:entity') {
+      toggleEntities(!filterState.kinds.has('entity'));
+      return;
+    }
     if (ROLE_KINDS_BY_GROUP[gKey]) {
       const ks = ROLE_KINDS_BY_GROUP[gKey];
       const currentlyOn = ks.some(k => filterState.kinds.has(k));
@@ -6380,8 +6325,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (currentlyOn && obsPinnedGroup === gKey) obsPinnedGroup = null;
       obsLegendSig = '';
       buildFilterUI();
-      syncEntitiesBtn();
-      syncTasksBtn();
       computeLayoutTargets(false);
       if (recentOpen) renderRecentPanel();
       scheduleSaveState();
@@ -6545,20 +6488,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function applySkin(nextSkin, opts) {
-    if (!VALID_SKINS_SET.has(nextSkin)) return;
-    const prevSkin = skin;
-    // Normalize legacy obsidian_classic alias cleanly into unified 'obsidian' skin with Classic Charcoal preset
-    if (nextSkin === 'obsidian_classic') {
-      skin = 'obsidian';
-      if (!opts || opts.syncPreset !== false) {
-        tuneState.obsStyle = 'charcoal';
-        tuneState.obsGroupBy = 'role';
-        tuneState.obsOrphans = true;
-        obsidianSimForceFresh = true;
-      }
-    } else {
-      skin = nextSkin;
-    }
+    const normSkin = nextSkin === 'obsidian_classic' ? 'obsidian' : nextSkin;
+    if (!VALID_SKINS_SET.has(normSkin)) return;
+    skin = normSkin;
     obsPinnedGroup = null;
     obsHoverGroup = null;
     obsLegendSig = '';
@@ -6662,7 +6594,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       else fitVisibleCamera();
     }
     syncStageCursorClass();
-    syncModeHint();
     syncTuneUI();
     syncTopMenus();
     if (!isBooting && !(opts && opts.skipSave)) scheduleSaveState();
@@ -6670,25 +6601,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   function syncStageCursorClass() {
     canvas.classList.toggle('pan-ready', !moveMode && !hovered && !hoveredEdge && (panMode || spacePressed || !is3DMode()));
-  }
-
-  function syncModeHint() {
-    if (diveHistory.length > 0) return;
-    if (moveMode) {
-      statHint.textContent = 'MOVE MODE: Drag any Wing to move entire project · Drag Session/Node to arrange · Drag space to pan/orbit';
-    } else if (layout === 'force3d') {
-      statHint.textContent = panMode
-        ? 'PAN MODE: Left-drag anywhere to pan · Right-drag to orbit 3D · Scroll to zoom · P to toggle'
-        : 'Drag to orbit 3D · P / Space+Drag / Right-drag to pan · Alt+Drag node to move · Scroll to zoom';
-    } else if (layout === 'orbital') {
-      statHint.textContent = 'Solar Rings: drag anywhere to pan · Double-click Wing to dive · Alt+Drag circles · Scroll to zoom';
-    } else if (layout === 'dendrites') {
-      statHint.textContent = 'Dendrite Web: drag to pan · Double-click Neuron Soma to solo · ⚙ Tune to rearrange · Click node to inspect';
-    } else if (layout === 'dandelion') {
-      statHint.textContent = 'Second Brain Force Graph: drag ANY dot to pull web · Hover to spotlight · Click Midnight/Charcoal top-right to switch styles';
-    } else {
-      statHint.textContent = 'Drag to pan · Double-click Wing/Session to dive · Scroll to zoom · Click to inspect';
-    }
   }
 
   function setPanMode(on) {
@@ -6699,7 +6611,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       btnPan.setAttribute('aria-pressed', panMode ? 'true' : 'false');
     }
     syncStageCursorClass();
-    syncModeHint();
   }
 
   function setMoveMode(on) {
@@ -6710,7 +6621,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       btnMove.setAttribute('aria-pressed', moveMode ? 'true' : 'false');
     }
     syncStageCursorClass();
-    syncModeHint();
   }
 
   function setOpenItemsOnly(on, opts) {
@@ -6777,11 +6687,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       targetZoom = prev.zoom;
       targetRotX = prev.rotX;
       targetRotY = prev.rotY;
-      if (diveHistory.length === 0) {
-        syncModeHint();
-      } else {
-        statHint.textContent = 'Press Esc or double-click empty space to zoom out';
-      }
       scheduleSaveState();
       return true;
     }
@@ -6857,6 +6762,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const allWings = (RAW.wings || []).map(w => w.wing);
     const isAllWings = allWings.length === 0 || allWings.every(w => filterState.wings.has(w));
     const payload = {
+      uiVersion: 6,
       skin,
       layout,
       labelMode,
@@ -6866,12 +6772,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       selectedWings: isAllWings ? '__all__' : Array.from(filterState.wings),
       layers: Array.from(filterState.layers),
       kinds: Array.from(filterState.kinds),
-      hasAtomicKindsV2: true,
-      hasCleanHudV3: true,
-      hasCleanGraphV4: true,
-      hasCleanGraphV5: true,
       userOffsets: serializeOffsets(),
-      tune: { ...tuneState, obsAtomic: false, obsEngineV3: 3, obsDefaultCharcoalV5: 5 },
+      tune: { ...tuneState },
     };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -6895,7 +6797,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (!raw) return { hasHash: false };
     try {
       const params = new URLSearchParams(raw);
-      const hSkin = params.get('skin');
+      const hSkinRaw = params.get('skin');
+      const hSkin = hSkinRaw === 'obsidian_classic' ? 'obsidian' : hSkinRaw;
       const hLayout = params.get('layout');
       const hProj = params.get('project');
       const hOpen = params.get('open');
@@ -6931,6 +6834,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const explicitBootSkin = Boolean(BOOT.defaultSkin && BOOT.defaultSkin !== 'nebula' && VALID_SKINS_SET.has(BOOT.defaultSkin));
     const explicitBootLayout = Boolean(BOOT.defaultLayout && BOOT.defaultLayout !== 'force3d' && VALID_LAYOUTS_SET.has(BOOT.defaultLayout));
 
+    const savedV6 = Boolean(saved && (Number(saved.uiVersion || 0) >= 6 || saved.hasCleanGraphV5));
     if (!fromHashChange && saved) {
       if (typeof saved.labelMode === 'string' && ['off', 'minimal', 'auto', 'all'].includes(saved.labelMode)) {
         labelMode = saved.labelMode;
@@ -6940,18 +6844,18 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         btnHop.textContent = hopMode === 0 ? 'Hop: Off' : `Hop: ${hopMode}-hop`;
         btnHop.classList.toggle('active', hopMode > 0);
       }
-      if (saved.hasCleanHudV3 && typeof saved.dockCollapsed === 'boolean') {
+      if (savedV6 && typeof saved.dockCollapsed === 'boolean') {
         toggleDock(saved.dockCollapsed, { skipSave: true });
       } else {
         toggleDock(true, { skipSave: true });
       }
-      if (saved.hasCleanGraphV4 && Array.isArray(saved.layers)) {
+      if (savedV6 && Array.isArray(saved.layers)) {
         const nextLayers = saved.layers.filter(l => VALID_LAYERS_LIST.includes(l));
         if (nextLayers.length || saved.layers.length === 0) {
           filterState.layers = new Set(nextLayers);
         }
       }
-      if (saved.hasCleanGraphV4 && Array.isArray(saved.kinds)) {
+      if (savedV6 && Array.isArray(saved.kinds)) {
         const nextKinds = saved.kinds.filter(k => VALID_KINDS_LIST.includes(k));
         if (nextKinds.length || saved.kinds.length === 0) {
           filterState.kinds = new Set(nextKinds);
@@ -6970,7 +6874,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (typeof st.order === 'string' && VALID_TUNE_ORDERS.has(st.order)) tuneState.order = st.order;
         if (typeof st.geometry === 'string' && VALID_TUNE_GEOMS.has(st.geometry)) tuneState.geometry = st.geometry;
         if (Number.isFinite(Number(st.seed)) && Number(st.seed) >= 0) tuneState.seed = Math.floor(Number(st.seed)) % 999;
-        if (st.obsEngineV3 === 3 && st.obsDefaultCharcoalV5 === 5) {
+        if (savedV6) {
           if (typeof st.obsStyle === 'string' && VALID_OBS_STYLES.has(st.obsStyle)) {
             tuneState.obsStyle = st.obsStyle;
           }
@@ -6986,7 +6890,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (Number.isFinite(Number(st.obsCenter))) tuneState.obsCenter = Math.max(0.25, Math.min(2.2, Number(st.obsCenter)));
         if (Number.isFinite(Number(st.obsRepel))) tuneState.obsRepel = Math.max(0.35, Math.min(2.2, Number(st.obsRepel)));
         if (Number.isFinite(Number(st.obsDist))) tuneState.obsDist = Math.max(0.5, Math.min(1.9, Number(st.obsDist)));
-        tuneState.obsAtomic = false;
       }
     }
     syncTuneUI();
@@ -7018,12 +6921,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     // Precedence: URL hash > explicit non-default CLI BOOT > localStorage > defaults
+    const savedSkinNorm = saved && saved.skin === 'obsidian_classic' ? 'obsidian' : (saved && saved.skin);
     if (hash.skin) {
       skin = hash.skin;
     } else if (explicitBootSkin) {
       skin = BOOT.defaultSkin;
-    } else if (!fromHashChange && saved && VALID_SKINS_SET.has(saved.skin)) {
-      skin = saved.skin;
+    } else if (!fromHashChange && savedSkinNorm && VALID_SKINS_SET.has(savedSkinNorm)) {
+      skin = savedSkinNorm;
     } else {
       skin = BOOT.defaultSkin || 'nebula';
     }
@@ -7033,7 +6937,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     } else if (explicitBootLayout) {
       layout = BOOT.defaultLayout;
     } else if (!fromHashChange && saved && VALID_LAYOUTS_SET.has(saved.layout)) {
-      if (!saved.hasCleanGraphV4 && !isObsidianSkin(skin) && skin !== 'dendrites' && (saved.layout === 'dandelion' || saved.layout === 'dendrites')) {
+      if (!savedV6 && !isObsidianSkin(skin) && skin !== 'dendrites' && (saved.layout === 'dandelion' || saved.layout === 'dendrites')) {
         layout = BOOT.defaultLayout || 'force3d';
       } else {
         layout = saved.layout;
@@ -7403,7 +7307,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
       fitClusterCamera(h.wing);
       firePulse(h);
-      statHint.textContent = 'Dived into ' + h.wing + ' · Press Esc or double-click empty space to zoom out';
       scheduleSaveState();
     } else if (h && h.kind === 'session') {
       pushDiveSnapshot();
@@ -7427,7 +7330,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
       openInspector(h);
       firePulse(h);
-      statHint.textContent = 'Focused session · Press Esc or double-click empty space to zoom out';
       scheduleSaveState();
     } else if (!h) {
       popDiveHistory();
@@ -7838,8 +7740,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (tuneSizeVal) tuneSizeVal.textContent = `${tuneState.size.toFixed(2)}×`;
     if (tuneGlowVal) tuneGlowVal.textContent = `${tuneState.glow.toFixed(2)}×`;
     if (tuneEdgesVal) tuneEdgesVal.textContent = `${tuneState.edges.toFixed(2)}×`;
-    if (tuneObsStyleEl) tuneObsStyleEl.value = tuneState.obsStyle || 'charcoal';
-    if (tuneObsGroupByEl) tuneObsGroupByEl.value = tuneState.obsGroupBy || 'role';
     if (obsGroupByEl) obsGroupByEl.value = tuneState.obsGroupBy || 'role';
     if (tuneObsBadge) {
       tuneObsBadge.textContent = tuneState.obsStyle === 'midnight'
@@ -7854,18 +7754,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (tuneObsDistVal) tuneObsDistVal.textContent = `${tuneState.obsDist.toFixed(2)}×`;
     if (tuneObsOrphansEl) tuneObsOrphansEl.checked = Boolean(tuneState.obsOrphans);
 
-    // Context-aware Studio visibility: NEVER expose Obsidian backdrop controls on non-Obsidian skins!
+    // Context-aware Studio visibility: Physics section appears strictly for Second Brain (dandelion)
+    // (Obsidian Presets live in #obs-corner-bar and Group-By lives in #obs-legend — zero duplication)
     const isObsSkin = isObsidianSkin();
     const isForceSim = layout === 'dandelion';
     if (tuneGlowRow) tuneGlowRow.style.display = isObsSkin ? 'none' : 'flex';
-    if (tuneObsSec) tuneObsSec.style.display = (isObsSkin || isForceSim) ? 'flex' : 'none';
-    if (tuneObsSecTitle) {
-      tuneObsSecTitle.textContent = isObsSkin ? '🕸 Obsidian Style & Physics' : '🕸 Second-Brain Force Physics';
-    }
+    if (tuneObsSec) tuneObsSec.style.display = isForceSim ? 'flex' : 'none';
     if (tuneObsBadge) tuneObsBadge.style.display = isObsSkin ? 'inline-flex' : 'none';
-    if (tuneObsStyleRow) tuneObsStyleRow.style.display = isObsSkin ? 'flex' : 'none';
-    if (tuneObsGroupByRow) tuneObsGroupByRow.style.display = isObsSkin ? 'flex' : 'none';
-    if (tuneObsPhysicsWrap) tuneObsPhysicsWrap.style.display = isForceSim ? 'flex' : 'none';
 
     document.body.setAttribute('data-obs-style', tuneState.obsStyle || 'charcoal');
     syncObsCornerBar();
@@ -7948,7 +7843,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       const nextO = Boolean(patch.obsOrphans);
       if (nextO !== tuneState.obsOrphans) { tuneState.obsOrphans = nextO; needsLayout = true; needsFit = true; }
     }
-    tuneState.obsAtomic = false;
     syncTuneUI();
     syncLabelsBtn();
     syncEntitiesBtn();
@@ -8014,16 +7908,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
   }
 
-  if (tuneObsStyleEl) {
-    tuneObsStyleEl.addEventListener('change', () => {
-      applyObsidianPreset(tuneObsStyleEl.value);
-    });
-  }
-  if (tuneObsGroupByEl) {
-    tuneObsGroupByEl.addEventListener('change', () => {
-      setTune({ obsGroupBy: tuneObsGroupByEl.value });
-    });
-  }
   if (obsGroupByEl) {
     obsGroupByEl.addEventListener('change', () => {
       setTune({ obsGroupBy: obsGroupByEl.value });
@@ -8065,17 +7949,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     });
   }
   if (btnObsGearHud) btnObsGearHud.addEventListener('click', () => toggleTune(true));
-  const tuneShowcaseSec = document.getElementById('tune-showcase-sec');
-  if (tuneShowcaseSec && BOOT.showcaseAvailable) {
-    tuneShowcaseSec.style.display = 'flex';
-  }
-  if (btnOpenShowcase) {
-    btnOpenShowcase.addEventListener('click', ev => {
-      if (!isLive || !BOOT.showcaseAvailable) {
-        ev.preventDefault();
-      }
-    });
-  }
 
   if (btnPan) btnPan.addEventListener('click', () => setPanMode(!panMode));
   if (btnFit) btnFit.addEventListener('click', () => fitVisibleCamera());
@@ -8206,12 +8079,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   function syncEntitiesBtn() {
     const on = filterState.kinds.has('entity');
-    [btnEntities, btnEntitiesBar].forEach(b => {
-      if (!b) return;
-      b.textContent = on ? 'Entities: On' : 'Entities: Off';
-      b.classList.toggle('active', !on);
-      b.classList.toggle('is-muted-toggle', !on);
-    });
+    if (btnEntities) {
+      btnEntities.textContent = on ? 'Entities: On' : 'Entities: Off';
+      btnEntities.classList.toggle('is-muted-toggle', !on);
+      btnEntities.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
     syncTopMenus();
   }
 
@@ -8233,23 +8105,24 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   function syncTasksBtn() {
     const on = filterState.kinds.has('task');
-    [btnTasksBar, btnTasksPop].forEach(b => {
-      if (!b) return;
-      b.textContent = on ? 'Open: On' : 'Open: Off';
-      b.classList.toggle('active', !on);
-      b.classList.toggle('is-muted-toggle', !on);
-    });
+    if (btnTasks) {
+      btnTasks.textContent = on ? 'Open: On' : 'Open: Off';
+      btnTasks.classList.toggle('is-muted-toggle', !on);
+      btnTasks.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
     syncTopMenus();
   }
 
   function toggleOpenTasks(forceOn) {
     const nextOn = typeof forceOn === 'boolean' ? forceOn : !filterState.kinds.has('task');
+    let exitedBacklog = false;
     if (nextOn) {
       filterState.kinds.add('task');
     } else {
       filterState.kinds.delete('task');
       if (obsPinnedGroup === 'role:task') obsPinnedGroup = null;
       if (openItemsOnly) {
+        exitedBacklog = true;
         setOpenItemsOnly(false, { skipFit: true, skipSave: true });
         if (recentOpen && recentOpenedByBacklog) {
           recentOpenedByBacklog = false;
@@ -8261,6 +8134,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     syncTasksBtn();
     buildFilterUI();
     computeLayoutTargets(false);
+    if (exitedBacklog) fitVisibleCamera();
     if (recentOpen) renderRecentPanel();
     scheduleSaveState();
     return nextOn;
@@ -8268,9 +8142,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   btnLabels.addEventListener('click', () => cycleLabelMode());
   if (btnEntities) btnEntities.addEventListener('click', () => toggleEntities());
-  if (btnEntitiesBar) btnEntitiesBar.addEventListener('click', () => toggleEntities());
-  if (btnTasksBar) btnTasksBar.addEventListener('click', () => toggleOpenTasks());
-  if (btnTasksPop) btnTasksPop.addEventListener('click', () => toggleOpenTasks());
+  if (btnTasks) btnTasks.addEventListener('click', () => toggleOpenTasks());
 
   btnMotion.addEventListener('click', () => {
     motionPaused = !motionPaused;
@@ -8296,7 +8168,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     tuneState.obsCenter = DEFAULT_TUNE.obsCenter;
     tuneState.obsRepel = DEFAULT_TUNE.obsRepel;
     tuneState.obsDist = DEFAULT_TUNE.obsDist;
-    tuneState.obsAtomic = false;
     syncTuneUI();
     labelMode = 'auto';
     hopMode = 0;
@@ -8328,7 +8199,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     computeLayoutTargets(false);
     fitVisibleCamera();
     if (recentOpen) renderRecentPanel();
-    syncModeHint();
     syncObsCornerBar();
     syncTopMenus();
     clearTimeout(saveTimer);
@@ -8419,7 +8289,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       timelineCutoff,
       pinnedCount: (userOffsets.get(layout) || new Map()).size,
       tuneOpen,
-      tune: { ...tuneState, obsEngineV3: 3 },
+      tune: { ...tuneState },
     }),
     get panMode() { return panMode; },
     getTune: () => ({ ...tuneState }),

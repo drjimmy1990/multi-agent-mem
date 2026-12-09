@@ -1057,8 +1057,10 @@ _DOCS_TEMPLATE = r"""<!DOCTYPE html>
         <span class="mock-search">🔎 Search EN / ع (/ or Ctrl+K) <strong>Hybrid ▾</strong></span>
 
         <div class="mock-cluster c-view" style="margin-left:auto">
+          <span class="mock-btn">Entities: On</span>
+          <span class="mock-btn">Open: On</span>
           <span class="mock-btn">👁 View ▾</span>
-          <span class="mock-btn hi-amber">📋 Tasks <strong>12</strong></span>
+          <span class="mock-btn hi-amber">📋 Backlog <strong>74</strong></span>
           <span class="mock-btn">🕒 Recent</span>
           <span class="mock-btn">⚙ Studio</span>
           <span class="mock-btn hi-purple">📖 Docs</span>
@@ -1085,35 +1087,35 @@ _DOCS_TEMPLATE = r"""<!DOCTYPE html>
               <span class="i18n-ar">انقر اسم أي مشروع داخل <code>📁 Projects ▾</code> لعزله فوراً (أو حدد عدة مشاريع)، ويمكنك الضغط على <code>⊞</code> لإظهار شريط الأزرار الكامل متى شئت.</span>
             </li>
             <li>
-              <div class="ctrl-head"><span>3 Obsidian Presets: 🌌 Midnight · 🌗 Classic · 🎨 Slate</span></div>
-              <span class="i18n-en">When <code>8. Obsidian Graph</code> is active, switch in 1 click between <strong>Midnight Sphere</strong> (<code>#0d0f17</code> + MOC Dandelion Bouquets), <strong>Classic Charcoal</strong> (<code>#1e1e1e</code> + Roles + 360° Halo), and <strong>Slate Wings</strong> (<code>#16171d</code>).</span>
-              <span class="i18n-ar">عند اختيار <code>8. Obsidian Graph</code> تتوفر ٣ أنماط أصلية بضغطة واحدة: <strong>Midnight</strong> الكروي الملون (<code>#0d0f17</code>)، و<strong>Classic</strong> الفحمي (<code>#1e1e1e</code> مع الهالة المحيطية)، و<strong>Slate</strong> (<code>#16171d</code>).</span>
+              <div class="ctrl-head"><span>3 Obsidian Presets: 🌗 Classic · 🌌 Midnight · 🎨 Slate</span></div>
+              <span class="i18n-en">When <code>8. Obsidian Graph</code> is active, switch in 1 click via the top-right bar between <strong>Classic Charcoal</strong> (default <code>#1b1c20</code> + micro-dot grid + Roles + 360° Halo), <strong>Midnight Cosmos</strong> (<code>#080a11</code> + MOC Dandelion Bouquets), and <strong>Slate Wings</strong> (<code>#14151b</code>).</span>
+              <span class="i18n-ar">عند اختيار <code>8. Obsidian Graph</code> تتوفر ٣ أنماط أصلية بضغطة واحدة من الزاوية العلوية اليمنى: <strong>Classic</strong> الفحمي الافتراضي (<code>#1b1c20</code> مع شبكة النقاط والهالة المحيطية)، و<strong>Midnight</strong> الكوني (<code>#080a11</code>)، و<strong>Slate</strong> (<code>#14151b</code>).</span>
             </li>
           </ul>
         </div>
 
-        <!-- Zone 2: Unified View Popover & Backlog -->
+        <!-- Zone 2: Visibility Toggles, View Popover & Backlog -->
         <div class="cluster-card view-border">
           <h3>
-            <span class="i18n-en">2. <code>👁 View ▾</code> Menu &amp; <code>📋 Tasks</code></span>
-            <span class="i18n-ar">٢. قائمة الإظهار الموحدة <code>👁 View ▾</code> والمهام</span>
+            <span class="i18n-en">2. Visibility Toggles, <code>👁 View ▾</code> &amp; <code>📋 Backlog</code></span>
+            <span class="i18n-ar">٢. أزرار الإظهار، قائمة <code>👁 View ▾</code> و<code>📋 Backlog</code></span>
             <span class="kbd">Visibility</span>
           </h3>
           <ul class="ctrl-list">
             <li>
-              <div class="ctrl-head"><span>Entities: On / Off</span> <span class="kbd">E</span></div>
-              <span class="i18n-en">Inside <code>👁 View ▾</code> (or press <code>E</code>): hide or show shared Knowledge Graph Entities (<code>GitHub</code>, <code>GitNexus</code>, <code>SQLite</code>).</span>
-              <span class="i18n-ar">داخل قائمة <code>👁 View ▾</code> (أو بحرف <code>E</code>): إخفاء أو إظهار عقد الكيانات التقنية المشتركة فوراً.</span>
+              <div class="ctrl-head"><span>Entities: On / Off &amp; Open: On / Off</span> <span class="kbd">E</span> <span class="kbd">O</span></div>
+              <span class="i18n-en">1-click top-bar toggles: <code>Entities</code> hides or shows shared KG Entities (<code>GitHub</code>, <code>SQLite</code>); <code>Open</code> deterministically shows or hides all yellow task-count badges on sessions (and the individual amber Open Task leaf nodes in <code>Second Brain</code>).</span>
+              <span class="i18n-ar">أزرار مباشرة بضغطة واحدة: <code>Entities</code> لإخفاء أو إظهار الكيانات التقنية المشتركة، و<code>Open</code> لإظهار أو إخفاء جميع شارات أرقام المهام الصفراء على الجلسات (وأوراق المهام المفتوحة في <code>Second Brain</code>) بثبات كامل.</span>
             </li>
             <li>
-              <div class="ctrl-head"><span>Labels: Auto → Minimal → Off → All</span> <span class="kbd">L</span></div>
-              <span class="i18n-en">Cycle canvas text labels; <strong><code>Labels: Off</code></strong> hides 100% of text labels for a pure geometric view.</span>
-              <span class="i18n-ar">تبديل كثافة العناوين النصية، ووضع <strong><code>Labels: Off</code></strong> يخفي النصوص تماماً لعرض بصري صافٍ.</span>
+              <div class="ctrl-head"><span>👁 View ▾ — Labels, Hop Focus &amp; Edge Layers</span> <span class="kbd">L</span></div>
+              <span class="i18n-en">Cycle canvas text labels (<code>Auto → Minimal → Off → All</code>), isolate 1-hop/2-hop neighborhoods, fire a retrieval pulse, or toggle the 5 Edge Layers.</span>
+              <span class="i18n-ar">تبديل كثافة العناوين النصية (بما فيها الإخفاء الكامل <code>Labels: Off</code>)، وعزل الجيران بمسافة خطوة أو خطوتين، والتحكم بطبقات الروابط الخمس.</span>
             </li>
             <li>
-              <div class="ctrl-head"><span>Hop Focus · Edge Layers · 📋 Tasks</span></div>
-              <span class="i18n-en">Toggle the 5 Edge Layers directly inside <code>👁 View ▾</code>, or click <code>📋 Tasks</code> on the top bar to isolate unfinished tasks &amp; open the readable task backlog.</span>
-              <span class="i18n-ar">تحكم بطبقات الروابط الخمس مباشرة من <code>👁 View ▾</code>، أو اضغط <code>📋 Tasks</code> لعزل المهام المتبقية وفتح قائمتها المقروءة.</span>
+              <div class="ctrl-head"><span>📋 Backlog (Solo Open-Task Sessions)</span></div>
+              <span class="i18n-en">Isolates only sessions with unfinished tasks, ensures <code>Open: On</code>, and opens the clickable left Backlog list with 1-click <code>📋 Brief</code> copy.</span>
+              <span class="i18n-ar">يعزل الجلسات التي تحتوي على مهام متبقية فقط، ويضمن تفعيل <code>Open: On</code>، ويفتح قائمة المهام المقروءة جانبياً مع نسخ فوري لملخص الاستكمال.</span>
             </li>
           </ul>
         </div>
@@ -1384,8 +1386,8 @@ _DOCS_TEMPLATE = r"""<!DOCTYPE html>
       <!-- Normal Mode -->
       <div class="compare-box">
         <div class="compare-hdr">
-          <h3 class="i18n-en">A. Normal Overview (<code>Open Tasks: OFF</code>)</h3>
-          <h3 class="i18n-ar">أ. الوضع الشامل العادي (<code>Open Tasks: OFF</code>)</h3>
+          <h3 class="i18n-en">A. Clean Overview (<code>Open: Off</code> vs <code>Open: On</code>)</h3>
+          <h3 class="i18n-ar">أ. العرض الشامل (<code>Open: Off</code> مقابل <code>Open: On</code>)</h3>
           <span class="state-pill" style="color:#38bdf8;border-color:rgba(56,189,248,0.4)">Overview Mode</span>
         </div>
         <svg class="compare-svg" viewBox="0 0 420 155" aria-label="Normal Overview Diagram">
@@ -1405,18 +1407,18 @@ _DOCS_TEMPLATE = r"""<!DOCTYPE html>
           <text x="318" y="106" text-anchor="middle" fill="#fed7aa" font-size="10.5" font-family="monospace">GitHub (Entity)</text>
         </svg>
         <ul class="bullet-check">
-          <li class="i18n-en">✅ <strong>Zero Yellow Number Clutter:</strong> Yellow task-count badges stay completely hidden in normal overview (they only appear if you hover or select a specific session).</li>
-          <li class="i18n-ar">✅ <strong>بدون زحام الأرقام الصفراء:</strong> تختفي دوائر الأرقام الصفراء تماماً في العرض العادي حتى تبقى الشبكة نظيفة ومريحة للعين (وتظهر فقط عند التمرير على جلسة بعينها).</li>
-          <li class="i18n-en">✅ <strong>Shared Entities Visible (Optional):</strong> Cross-project entities like <code>GitHub</code> or <code>SQLite</code> bridge your projects—and if you want to hide them too, just press <code>Entities: Off</code> (<code>E</code>).</li>
-          <li class="i18n-ar">✅ <strong>ظهور الكيانات المشتركة (اختياري):</strong> تظهر الكيانات المشتركة مثل <code>GitHub</code> لربط المشاريع ببعضها، ويمكنك إخفاؤها في أي لحظة بضغطة على زر <code>Entities: Off</code> (أو حرف <code>E</code>).</li>
+          <li class="i18n-en">✅ <strong>1-Click Deterministic <code>Open: On / Off</code> (<code>O</code>):</strong> When <code>Open: On</code>, every session with unfinished tasks consistently displays its yellow task-count badge across all 7 structured layouts and all 8 skins (including Obsidian), and <code>Second Brain</code> shows individual amber task leaves. Click <code>Open: Off</code> to hide 100% of badges &amp; task dots immediately.</li>
+          <li class="i18n-ar">✅ <strong>تحكم ثابت بضغطة واحدة <code>Open: On / Off</code> (<code>O</code>):</strong> عند تفعيل <code>Open: On</code> تظهر شارة عدد المهام الصفراء بثبات بجانب كل جلسة لديها مهام مفتوحة في التخطيطات السبعة وجميع الثيمات (بما فيها Obsidian)، وتظهر نقاط المهام في <code>Second Brain</code>. وعند <code>Open: Off</code> تختفي جميع الأرقام والنقاط فوراً بدون بقايا.</li>
+          <li class="i18n-en">✅ <strong>Independent <code>Entities: On / Off</code> (<code>E</code>):</strong> Shared entities like <code>GitHub</code> or <code>SQLite</code> bridge your projects—and can be hidden or restored anytime in 1 click directly from the top bar.</li>
+          <li class="i18n-ar">✅ <strong>تحكم مستقل بـ <code>Entities: On / Off</code> (<code>E</code>):</strong> تظهر الكيانات المشتركة مثل <code>GitHub</code> لربط المشاريع ببعضها، ويمكن إخفاؤها أو إظهارها بضغطة واحدة من الشريط العلوي.</li>
         </ul>
       </div>
 
       <!-- Open Tasks Mode -->
       <div class="compare-box amber-focus">
         <div class="compare-hdr">
-          <h3 class="i18n-en">B. Backlog Triage (<code>📋 Open Tasks: ON</code>)</h3>
-          <h3 class="i18n-ar">ب. وضع فرز المهام (<code>📋 Open Tasks: ON</code>)</h3>
+          <h3 class="i18n-en">B. Backlog Triage (<code>📋 Backlog</code> Solo Mode)</h3>
+          <h3 class="i18n-ar">ب. وضع فرز المهام (<code>📋 Backlog</code>)</h3>
           <span class="state-pill" style="color:#fde68a;border-color:rgba(246,193,119,0.55);background:rgba(246,193,119,0.14)">#open=1</span>
         </div>
         <svg class="compare-svg" viewBox="0 0 420 155" aria-label="Open Tasks Mode Diagram">
@@ -1750,6 +1752,14 @@ _DOCS_TEMPLATE = r"""<!DOCTYPE html>
             <td>
               <span class="i18n-en">Hide or show shared Knowledge Graph Entity nodes (<code>GitHub</code>, <code>GitNexus</code>, <code>SQLite</code>, etc.).</span>
               <span class="i18n-ar">إخفاء أو إظهار عقد الكيانات التقنية المشتركة فوراً.</span>
+            </td>
+          </tr>
+          <tr>
+            <td><span class="kbd">O</span></td>
+            <td><code>Open: On/Off</code></td>
+            <td>
+              <span class="i18n-en">Show or hide all yellow Open Task count badges on sessions (and individual task dots in Second Brain).</span>
+              <span class="i18n-ar">إظهار أو إخفاء جميع شارات أرقام المهام المفتوحة على الجلسات ونقاط المهام في Second Brain.</span>
             </td>
           </tr>
           <tr>
