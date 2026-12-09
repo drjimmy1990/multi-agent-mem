@@ -3,7 +3,7 @@
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **memory** (512 symbols, 1078 relationships, 44 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **multi-agent-mem** (667 symbols, 1350 relationships, 58 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 
@@ -27,10 +27,10 @@ This project is indexed by GitNexus as **memory** (512 symbols, 1078 relationshi
 
 | Resource | Use for |
 |----------|---------|
-| `gitnexus://repo/memory/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/memory/clusters` | All functional areas |
-| `gitnexus://repo/memory/processes` | All execution flows |
-| `gitnexus://repo/memory/process/{name}` | Step-by-step execution trace |
+| `gitnexus://repo/multi-agent-mem/context` | Codebase overview, check index freshness |
+| `gitnexus://repo/multi-agent-mem/clusters` | All functional areas |
+| `gitnexus://repo/multi-agent-mem/processes` | All execution flows |
+| `gitnexus://repo/multi-agent-mem/process/{name}` | Step-by-step execution trace |
 
 ## CLI
 

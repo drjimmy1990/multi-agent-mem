@@ -3794,7 +3794,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const OBSIDIAN_CLASSIC_ROLE_GROUPS = [
     { key: 'role:hub', label: 'Wing Hub', color: '#f28b82' },
     { key: 'role:session', label: 'Session', color: '#7aa2f7' },
-    { key: 'role:decision', label: 'Decision / Handoff', color: '#cba6f7' },
+    { key: 'role:handoff', label: 'Handoff', color: '#7dcfff' },
+    { key: 'role:decision', label: 'Decision', color: '#cba6f7' },
     { key: 'role:outcome', label: 'Outcome', color: '#8bd5ca' },
     { key: 'role:task', label: 'Open Task', color: '#f6c177' },
     { key: 'role:entity', label: 'KG Entity', color: '#fab387' },
@@ -3852,7 +3853,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (groupBy === 'role') {
       if (n.kind === 'wing') return 'role:hub';
       if (n.kind === 'session') return isObsidianOrphanNode(n) ? 'role:tag' : 'role:session';
-      if (n.kind === 'decision' || n.kind === 'handoff') return 'role:decision';
+      if (n.kind === 'handoff') return 'role:handoff';
+      if (n.kind === 'decision') return 'role:decision';
       if (n.kind === 'outcome') return 'role:outcome';
       if (n.kind === 'task') return 'role:task';
       if (n.kind === 'entity') return 'role:entity';
@@ -3922,7 +3924,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   function obsidianNodeRadius(n) {
     const deg = n._simDeg !== undefined ? n._simDeg : (ADJ.get(n.id) || []).length;
     const s = Math.min(1.45, Math.max(0.52, zoom * 0.85 + 0.18));
-    const wingBoost = n.kind === 'wing' ? 1.45 : ((n.kind === 'session' && deg >= 9) ? 0.65 : 0);
+    const wingBoost = n.kind === 'wing' ? 1.45 : (n.kind === 'handoff' ? 1.85 : ((n.kind === 'session' && deg >= 9) ? 0.65 : 0));
     const base = deg === 0 ? 1.8 : (deg >= 80 ? 6.8 : (1.35 + Math.min(4.6, Math.sqrt(deg) * 0.62) + wingBoost));
     return Math.max(1.5, base * tuneState.size * s);
   }
@@ -4489,7 +4491,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           ctx.beginPath(); ctx.arc(n.px, n.py, r * 0.96, 0, Math.PI * 2); ctx.stroke();
         }
       } else if (isObsidianSkin() || isObs) {
-        // Pure flat matte Obsidian circle (zero neon bloom, subtle dark separator ring on Wing Hubs for focal clarity)
+        // Pure flat matte Obsidian circle (zero neon bloom, subtle dark separator ring on Wing Hubs & checkpoint ring on Handoffs)
         ctx.fillStyle = col;
         ctx.beginPath();
         ctx.arc(n.px, n.py, r, 0, Math.PI * 2);
@@ -4498,6 +4500,14 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1.4;
           ctx.stroke();
+        } else if (n.kind === 'handoff') {
+          ctx.save();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.15;
+          ctx.beginPath();
+          ctx.arc(n.px, n.py, r + 2.6, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
         } else if (n.kind === 'wing' && r >= 4.2) {
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
           ctx.lineWidth = 0.9;
@@ -4611,11 +4621,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           ? (labelMode === 'all'
             || isHov || isSel || isMatch || act > 0.35
             || ((hovered || selected) && activeSet && activeSet.has(n.id))
+            || (labelMode === 'auto' && n.kind === 'handoff' && zoom >= 0.82)
             || (labelMode === 'auto' && zoom >= 1.45 && (n.kind === 'wing' || n.kind === 'session' || n.kind === 'entity')))
           : (labelMode === 'all'
             || isHov || isSel || isMatch || act > 0.35
             || n.kind === 'wing'
-            || (!isSameNameWingEntity && (n.kind === 'entity' || n.kind === 'handoff') && (layout === 'kg' || (labelMode === 'auto' && zoom >= 1.28)))
+            || (n.kind === 'handoff' && (layout === 'kg' || (labelMode === 'auto' && zoom >= 0.72)))
+            || (!isSameNameWingEntity && n.kind === 'entity' && (layout === 'kg' || (labelMode === 'auto' && zoom >= 1.28)))
             || (labelMode === 'auto' && ((activeSet && activeSet.has(n.id) && !isSameNameWingEntity) || (n.kind === 'session' && zoom >= 1.15)))));
 
       if (showLbl) {
@@ -5604,7 +5616,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const ROLE_KINDS_BY_GROUP = {
     'role:hub': ['wing'],
     'role:session': ['session'],
-    'role:decision': ['decision', 'handoff'],
+    'role:handoff': ['handoff'],
+    'role:decision': ['decision'],
     'role:outcome': ['outcome'],
     'role:task': ['task'],
     'role:entity': ['entity'],
@@ -6828,6 +6841,36 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     });
 
     const html = [];
+    if (!openItemsOnly) {
+      const visHandoffs = NODES.filter(n => n.kind === 'handoff' && isNodeVisible(n))
+        .sort((a, b) => sessionTimestampMs(b) - sessionTimestampMs(a));
+      if (visHandoffs.length > 0) {
+        html.push(`<div class="rec-group-hdr"><span>📌 Project Handoffs</span><span>${visHandoffs.length}</span></div>`);
+        visHandoffs.forEach(h => {
+          const isSel = selected && selected.id === h.id;
+          const cleanSum = h.summary ? String(h.summary).replace(/\s+/g, ' ').trim() : '';
+          const snip = cleanSum.length > 96 ? cleanSum.slice(0, 95) + '…' : cleanSum;
+          html.push(`<div class="rec-card ${isSel ? 'active' : ''}" data-rec-id="${escHtml(h.id)}" style="border-color:rgba(125,207,255,0.34)">
+            <div class="rec-card-top">
+              <div class="rec-title-wrap">
+                <span class="sd-dot" style="background:#7dcfff;box-shadow:0 0 8px #7dcfff;"></span>
+                <span class="rec-title" dir="auto">${escHtml(h.title || h.label || h.id)}</span>
+              </div>
+              <span class="rec-latest-pill" style="color:#7dcfff;border-color:rgba(125,207,255,0.45);background:rgba(125,207,255,0.14)">HANDOFF</span>
+            </div>
+            <div class="rec-meta">
+              <div class="rec-meta-left">
+                <span style="color:var(--accent-text);">${escHtml(formatShortDateTime(h))}</span>
+                <span class="sd-wing-pill">${escHtml(h.wing || '')}</span>
+                <span>MemPalace</span>
+              </div>
+              <button class="btn btn-sm" data-rec-brief="${escHtml(h.id)}" title="Copy handoff brief" style="padding:1px 6px;font-size:10px;">📋 Brief</button>
+            </div>
+            ${snip ? `<div class="rec-snippet" dir="auto">${escHtml(snip)}</div>` : ''}
+          </div>`);
+        });
+      }
+    }
     groups.forEach((items, groupTitle) => {
       html.push(`<div class="rec-group-hdr"><span>${escHtml(groupTitle)}</span><span>${items.length}</span></div>`);
       items.forEach(s => {

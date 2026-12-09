@@ -1241,11 +1241,11 @@ _DOCS_TEMPLATE = r"""<!DOCTYPE html>
           <div class="role-body">
             <div class="role-title">
               <span class="i18n-en">Decision &amp; Handoff</span>
-              <span class="i18n-ar">قرار معماري / تسليم (Decision)</span>
-              <span class="hex-tag">#cba6f7</span>
+              <span class="i18n-ar">قرار معماري وتسليم (Handoff)</span>
+              <span class="hex-tag">#cba6f7 · #7dcfff</span>
             </div>
-            <p class="role-desc i18n-en">Durable architectural choices (with rationale and turn citations) and MemPalace <code>handoff</code> checkpoints.</p>
-            <p class="role-desc i18n-ar">قرارات هندسية موثّقة مع أسبابها وأرقام الأدوار المرجعية، بالإضافة إلى نقاط التسليم <code>handoff</code> بين الوكلاء.</p>
+            <p class="role-desc i18n-en">Decisions (<code>#cba6f7</code>) and ringed MemPalace <code>Handoff</code> checkpoints (<code>#7dcfff</code>—pinned at the top of <code>🕒 Recent</code> &amp; given a dedicated <code>Handoff</code> row in Obsidian <code>GROUPS</code>).</p>
+            <p class="role-desc i18n-ar">القرارات الموثّقة (<code>#cba6f7</code>) ونقاط التسليم <code>Handoff</code> ذات الحلقة السماوية (<code>#7dcfff</code>—مثبتة أعلى قائمة <code>🕒 Recent</code> ولها صف مستقل في مجموعات Obsidian).</p>
           </div>
         </div>
 
