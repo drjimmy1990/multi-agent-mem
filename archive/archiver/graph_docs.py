@@ -1139,9 +1139,9 @@ _DOCS_TEMPLATE = r"""<!DOCTYPE html>
               <span class="i18n-ar">شريط مصغّر في الزاوية السفلية لتحريك اللوحة (<code>P</code>)، سحب عناقيد المشاريع (<code>M</code>)، توسيط الشبكة (<code>F</code>)، إيقاف الحركة، أو إعادة الضبط.</span>
             </li>
             <li>
-              <div class="ctrl-head"><span>Bottom-Left <code>📅 All dates</code> Collapsible Timeline</span></div>
-              <span class="i18n-en">Stays tucked into a compact status pill until you click <code>📅 All dates</code> (or switch to <code>Timeline</code> layout) to expand the date playback scrubber.</span>
-              <span class="i18n-ar">يبقى مطوياً كشريط حالة أنيق، وعند النقر على <code>📅 All dates</code> يتوسع شريط التشغيل الزمني لمراجعة تطور المشاريع.</span>
+              <div class="ctrl-head"><span>Bottom-Left <code>📅 All dates</code> Date Range &amp; Dual Slider</span></div>
+              <span class="i18n-en">Stays tucked into a compact status pill until clicked. Type or pick a <code>From</code> date (<code>YYYY-MM-DD</code>) to view everything beginning from that date onward, optionally set a <code>To</code> date, drag the dual-handle range slider, hit <code>7d</code>/<code>30d</code>/<code>90d</code>/<code>All</code> presets, or play progression with <code>▶</code>.</span>
+              <span class="i18n-ar">يبقى مطوياً كشريط حالة أنيق حتى تنقر عليه. اكتب أو اختر تاريخ بداية <code>From</code> (<code>YYYY-MM-DD</code>) لعرض كل الذاكرة بدءاً من هذا التاريخ فصاعداً، أو حدّد تاريخ نهاية <code>To</code>، أو اسحب شريط النطاق المزدوج، أو استخدم اختصارات <code>7d</code>/<code>30d</code>/<code>90d</code>/<code>All</code> وزر التشغيل <code>▶</code>.</span>
             </li>
           </ul>
         </div>
@@ -1623,8 +1623,8 @@ _DOCS_TEMPLATE = r"""<!DOCTYPE html>
           <span class="i18n-ar">٦. الخط الزمني للمشاريع</span>
           <span class="kbd">timeline</span>
         </h3>
-        <p class="i18n-en">Horizontal project swimlanes ordered strictly by date—pair with the bottom <code>▶</code> scrubber to replay project history.</p>
-        <p class="i18n-ar">مسارات أفقية مرتبة زمنياً لكل مشروع؛ استخدم شريط التشغيل السفلي <code>▶</code> لاستعراض تطور العمل يوماً بيوم.</p>
+        <p class="i18n-en">Horizontal project swimlanes ordered strictly by date—pair with the bottom <code>From</code> / <code>To</code> date filter, dual-handle slider, or <code>▶</code> playback to slice and replay project history.</p>
+        <p class="i18n-ar">مسارات أفقية مرتبة زمنياً لكل مشروع؛ استخدم فلتر التاريخ <code>From</code> / <code>To</code> أو شريط النطاق المزدوج وزر التشغيل <code>▶</code> بالأسفل لتصفية واستعراض تطور العمل يوماً بيوم.</p>
         <a class="try-link js-exp-link" data-hash="#skin=supermemory&amp;layout=timeline" href="__EXPLORER_HREF__#skin=supermemory&amp;layout=timeline">
           <span class="i18n-en">↗ Launch Timeline</span>
           <span class="i18n-ar">↗ افتح الخط الزمني</span>

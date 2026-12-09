@@ -763,19 +763,99 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* Bottom Status/Timeline Pill (Left) & Compact Canvas Controls Dock (Right) */
   .bottom-hud {
     position: fixed; bottom: 12px; left: 12px; z-index: 42;
-    max-width: calc(100vw - 290px);
+    max-width: calc(100vw - 295px);
     border-radius: 11px; padding: 5px 10px;
-    display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    transition: max-width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   }
+  .bottom-hud.insp-shifted { max-width: calc(100vw - 690px); }
   .timeline-group {
-    display: none; align-items: center; gap: 7px; width: 290px; max-width: 52vw;
-    padding-left: 4px; border-left: 1px solid var(--glass-border);
+    display: none; align-items: center; gap: 6px; width: auto; max-width: 100%;
+    flex-wrap: wrap;
+    padding-left: 8px; border-left: 1px solid var(--glass-border);
   }
   .bottom-hud.time-expanded .timeline-group { display: inline-flex; }
-  .timeline-group input[type="range"] {
-    flex: 1; accent-color: var(--accent); cursor: pointer; min-width: 90px;
+  .date-field {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted);
+    white-space: nowrap;
   }
+  .date-inp {
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid var(--glass-border);
+    border-radius: 6px;
+    color: var(--text-main);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 2px 5px;
+    height: 24px;
+    width: 116px;
+    color-scheme: dark;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .date-inp:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  .date-inp.has-val {
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+  .dual-range-wrap {
+    position: relative;
+    width: 132px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .dual-range-track {
+    position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+    height: 4px; border-radius: 999px;
+    background: rgba(148, 163, 184, 0.24);
+    pointer-events: none;
+  }
+  .dual-range-fill {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    height: 4px; border-radius: 999px;
+    background: var(--accent);
+    left: 0%; width: 100%;
+    pointer-events: none;
+  }
+  .dual-range-input {
+    position: absolute; inset: 0; width: 100%; height: 22px;
+    margin: 0; background: transparent;
+    pointer-events: none;
+    -webkit-appearance: none; appearance: none;
+  }
+  .dual-range-input:focus { outline: none; }
+  .dual-range-input::-webkit-slider-runnable-track { background: transparent; height: 4px; }
+  .dual-range-input::-moz-range-track { background: transparent; height: 4px; }
+  .dual-range-input::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    pointer-events: auto; cursor: ew-resize;
+    width: 13px; height: 13px; margin-top: -4.5px; border-radius: 50%;
+    background: var(--accent-text);
+    border: 2px solid #0b1020;
+    box-shadow: 0 0 0 1px var(--accent), 0 1px 4px rgba(0, 0, 0, 0.55);
+    transition: transform 0.12s;
+  }
+  .dual-range-input::-webkit-slider-thumb:hover { transform: scale(1.18); }
+  .dual-range-input::-moz-range-thumb {
+    pointer-events: auto; cursor: ew-resize;
+    width: 13px; height: 13px; border-radius: 50%;
+    background: var(--accent-text);
+    border: 2px solid #0b1020;
+    box-shadow: 0 0 0 1px var(--accent), 0 1px 4px rgba(0, 0, 0, 0.55);
+    transition: transform 0.12s;
+  }
+  .date-presets {
+    display: inline-flex; align-items: center; gap: 3px;
+  }
+  .date-presets .btn-sm { padding: 2px 6px; font-size: 10.5px; min-width: 0; }
   .date-readout {
+    display: none;
     font-family: var(--font-mono); font-size: 11px; color: var(--accent-text);
     min-width: 74px; text-align: center;
   }
@@ -796,6 +876,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   @media (max-width: 1040px) {
     .hud-bar { flex-wrap: wrap; }
     .canvas-dock.insp-shifted { right: 12px; }
+    .bottom-hud.insp-shifted { max-width: calc(100vw - 24px); }
   }
 
   /* Floating Sync Status Toast */
@@ -1132,12 +1213,30 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 <!-- Bottom-Left Compact Collapsible Timeline & Status Pill -->
 <div id="bottom-hud" class="bottom-hud glass">
-  <button id="btn-timeline-toggle" type="button" class="btn btn-sm" title="Expand or collapse chronological timeline scrubber">📅 <span id="time-pill-lbl">All dates</span></button>
+  <button id="btn-timeline-toggle" type="button" class="btn btn-sm" title="Expand or collapse date range filter & chronological slider">📅 <span id="time-pill-lbl">All dates</span></button>
   <div class="timeline-group">
-    <button id="btn-play-time" type="button" class="btn btn-sm" title="Play timeline progression">▶</button>
-    <input id="time-slider" type="range" min="0" max="0" value="0" />
+    <button id="btn-play-time" type="button" class="btn btn-sm" title="Play timeline progression from the selected start date">▶</button>
+    <label class="date-field" title="Show memories beginning from this date onward (YYYY-MM-DD)">
+      <span>From</span>
+      <input id="date-from" class="date-inp" type="date" aria-label="Start date (beginning from)" />
+    </label>
+    <div class="dual-range-wrap" title="Drag left handle for From date · Drag right handle for To date">
+      <div class="dual-range-track"></div>
+      <div id="dual-range-fill" class="dual-range-fill"></div>
+      <input id="time-from-slider" class="dual-range-input" type="range" min="0" max="0" value="0" aria-label="Start date range slider" />
+      <input id="time-slider" class="dual-range-input" type="range" min="0" max="0" value="0" aria-label="End date range slider" />
+    </div>
+    <label class="date-field" title="Optional upper date cutoff (leave empty for up to latest)">
+      <span>To</span>
+      <input id="date-to" class="date-inp" type="date" aria-label="End date (up to)" />
+    </label>
+    <div class="date-presets" role="group" aria-label="Quick date range presets">
+      <button type="button" class="btn btn-sm" data-date-preset="7" title="Latest 7 days">7d</button>
+      <button type="button" class="btn btn-sm" data-date-preset="30" title="Latest 30 days">30d</button>
+      <button type="button" class="btn btn-sm" data-date-preset="90" title="Latest 90 days">90d</button>
+      <button id="btn-time-all" type="button" class="btn btn-sm active" title="Show all dates">All</button>
+    </div>
     <span id="time-readout" class="date-readout">All dates</span>
-    <button id="btn-time-all" type="button" class="btn btn-sm">All</button>
   </div>
   <div class="telemetry">
     <span><strong id="stat-nodes">0</strong> nodes · <strong id="stat-edges">0</strong> links</span>
@@ -1185,7 +1284,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const inspTitle = document.getElementById('insp-title');
   const inspBody = document.getElementById('insp-body');
   const inspCopyBriefBtn = document.getElementById('insp-copy-brief');
+  const timeFromSlider = document.getElementById('time-from-slider');
   const timeSlider = document.getElementById('time-slider');
+  const dualRangeFill = document.getElementById('dual-range-fill');
+  const dateFromInput = document.getElementById('date-from');
+  const dateToInput = document.getElementById('date-to');
+  const datePresetBtns = Array.from(document.querySelectorAll('[data-date-preset]'));
+  const btnTimeAll = document.getElementById('btn-time-all');
   const timeReadout = document.getElementById('time-readout');
   const btnPlayTime = document.getElementById('btn-play-time');
   const statNodes = document.getElementById('stat-nodes');
@@ -1321,6 +1426,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   let recentNewestFirst = true;
   let dockCollapsed = true;
   let timelineExpanded = false;
+  let timelineUserCollapsed = false;
   let tuneOpen = false;
   let isBooting = true;
   let autoSwitchedLayout = null;
@@ -1404,7 +1510,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   // Timeline state
   let datesList = [];
-  let timelineCutoff = null; // null = all dates
+  let timelineStart = null; // null = from beginning; 'YYYY-MM-DD' = inclusive start date
+  let timelineCutoff = null; // null = up to latest; 'YYYY-MM-DD' = inclusive end date
+  let activeDatePreset = null; // null | 7 | 30 | 90
   let timelinePlaying = false;
   let timelineTimer = 0;
 
@@ -1425,6 +1533,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   let BASE_ADJ = new Map();
   let WING_META = new Map();
   let WING_OPEN_SESSIONS = new Map();
+  let WING_DATED_NODES = new Map();
   let LAYOUT_GUIDES = { lanes: [], ticks: [], rings: [], pads: [], padByWing: new Map(), orbits: [] };
 
   // Pre-rendered offscreen soft glow sprite cache (eliminates per-frame createRadialGradient & shadowBlur lag + whitewash glare)
@@ -1950,11 +2059,17 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     BY_ID = new Map(NODES.map(n => [n.id, n]));
 
-    // Annotate summary decision parent sessions & open-task index
+    // Annotate summary decision parent sessions, open-task index & wing dated-node index
     WING_OPEN_SESSIONS = new Map();
+    WING_DATED_NODES = new Map();
     let totalOpenSessions = 0;
     let totalOpenTasks = 0;
     NODES.forEach(n => {
+      if (!n._atomicLeaf && n.kind !== 'wing' && n.wing) {
+        const wList = WING_DATED_NODES.get(n.wing) || [];
+        wList.push(n);
+        WING_DATED_NODES.set(n.wing, wList);
+      }
       if (n.kind === 'session' && hasOpenItems(n)) {
         totalOpenSessions++;
         totalOpenTasks += n.open_items.length;
@@ -2000,11 +2115,29 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     datesList = (RAW.date_range && RAW.date_range.dates) ? RAW.date_range.dates : [];
+    const maxDateIdx = Math.max(0, datesList.length - 1);
+    if (timeFromSlider) {
+      timeFromSlider.min = 0;
+      timeFromSlider.max = maxDateIdx;
+      timeFromSlider.disabled = datesList.length === 0;
+    }
     timeSlider.min = 0;
-    timeSlider.max = Math.max(0, datesList.length);
-    timeSlider.value = datesList.length;
-    timelineCutoff = null;
-    timeReadout.textContent = 'All dates';
+    timeSlider.max = maxDateIdx;
+    timeSlider.disabled = datesList.length === 0;
+    if (dateFromInput) {
+      dateFromInput.min = datesList.length ? datesList[0] : '';
+      dateFromInput.max = datesList.length ? datesList[maxDateIdx] : '';
+    }
+    if (dateToInput) {
+      dateToInput.min = datesList.length ? datesList[0] : '';
+      dateToInput.max = datesList.length ? datesList[maxDateIdx] : '';
+    }
+    if (!preserveFilters) {
+      timelineStart = null;
+      timelineCutoff = null;
+      activeDatePreset = null;
+    }
+    syncDateControlsUI();
 
     if (!egoCenterId || !BY_ID.has(egoCenterId)) {
       egoCenterId = BY_ID.has('wing:memory') ? 'wing:memory' : (NODES[0] ? NODES[0].id : null);
@@ -2229,6 +2362,53 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     return false;
   }
 
+  function isValidIsoDate(s) {
+    if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const [y, mo, da] = s.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, mo - 1, da));
+    return dt.getUTCFullYear() === y && (dt.getUTCMonth() + 1) === mo && dt.getUTCDate() === da;
+  }
+
+  function shiftIsoDate(isoStr, deltaDays) {
+    if (!isValidIsoDate(isoStr)) return null;
+    const [y, mo, da] = isoStr.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, mo - 1, da));
+    dt.setUTCDate(dt.getUTCDate() + deltaDays);
+    return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+  }
+
+  function formatDateRangeLabel() {
+    if (timelineStart && timelineCutoff) {
+      return timelineStart === timelineCutoff ? timelineStart : `${timelineStart} → ${timelineCutoff}`;
+    }
+    if (timelineStart) return `From ${timelineStart}`;
+    if (timelineCutoff) return `Until ${timelineCutoff}`;
+    return 'All dates';
+  }
+
+  function isDateInRange(d) {
+    if (!timelineStart && !timelineCutoff) return true;
+    if (!d) return false;
+    if (timelineStart && d < timelineStart) return false;
+    if (timelineCutoff && d > timelineCutoff) return false;
+    return true;
+  }
+
+  function isNodeInDateRange(n) {
+    if (!timelineStart && !timelineCutoff) return true;
+    if (isDateInRange(n.date)) return true;
+    if (n.kind === 'entity' && Array.isArray(n.triples) && n.triples.length > 0) {
+      return n.triples.some(tr => {
+        const vf = tr.valid_from || '';
+        const vt = tr.valid_to || '';
+        if (timelineCutoff && vf && vf > timelineCutoff) return false;
+        if (timelineStart && vt && vt < timelineStart) return false;
+        return Boolean(vf || vt);
+      });
+    }
+    return false;
+  }
+
   function isNodeVisible(n) {
     if (n._atomicLeaf) {
       if (!isAtomicAllowed()) return false;
@@ -2246,7 +2426,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       } else if (openItemsOnly && n.kind !== 'task') {
         return false;
       }
-      if (timelineCutoff && n.date && n.date > timelineCutoff) return false;
+      if (!isDateInRange(n.date)) return false;
       if (layout === 'dandelion' && obsidianSim && obsidianSim.timelapseActive && obsidianSim.visibleAtTime && !obsidianSim.visibleAtTime.has(n.id)) return false;
       return true;
     }
@@ -2260,12 +2440,25 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const anyVis = list.some(s =>
           (filterState.sources.size === 0 || filterState.sources.has(s.source)) &&
           (filterState.statuses.has(s.ui_status) || (psIsPartialOk(s))) &&
-          (!timelineCutoff || !s.date || s.date <= timelineCutoff)
+          isDateInRange(s.date)
         );
         if (!anyVis) return false;
       } else {
         return false;
       }
+    } else if (n.kind === 'wing' && (timelineStart || timelineCutoff)) {
+      const members = WING_DATED_NODES.get(n.wing) || [];
+      const anyInWindow = members.some(m => {
+        if (!filterState.kinds.has(m.kind)) return false;
+        if (m.kind === 'session') {
+          if (filterState.sources.size > 0 && !filterState.sources.has(m.source)) return false;
+          if (!(filterState.statuses.has(m.ui_status) || psIsPartialOk(m))) return false;
+        } else if (m.kind === 'decision' && m.origin === 'summary') {
+          if (m.source && filterState.sources.size > 0 && !filterState.sources.has(m.source)) return false;
+        }
+        return isNodeInDateRange(m);
+      });
+      if (!anyInWindow) return false;
     }
     if (n.kind === 'session') {
       if (filterState.sources.size > 0 && !filterState.sources.has(n.source)) return false;
@@ -2274,7 +2467,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     } else if (n.kind === 'decision' && n.origin === 'summary') {
       if (n.source && filterState.sources.size > 0 && !filterState.sources.has(n.source)) return false;
     }
-    if (timelineCutoff && n.kind !== 'wing' && n.date && n.date > timelineCutoff) return false;
+    if (n.kind !== 'wing' && !isNodeInDateRange(n)) return false;
     if (layout === 'dandelion' && obsidianSim && obsidianSim.timelapseActive && obsidianSim.visibleAtTime && !obsidianSim.visibleAtTime.has(n.id)) return false;
     return true;
   }
@@ -2284,6 +2477,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (!visSet.has(e.source) || !visSet.has(e.target)) return false;
     if (isObsidianOrphanEdgeSevered(e)) return false;
     if (timelineCutoff && e.layer === 'kg' && e.valid_from && e.valid_from > timelineCutoff) return false;
+    if (timelineStart && e.layer === 'kg' && e.valid_to && e.valid_to < timelineStart) return false;
     return true;
   }
 
@@ -5908,10 +6102,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
       changed = true;
     }
-    if (timelineCutoff && n.kind !== 'wing' && n.date && n.date > timelineCutoff) {
-      timelineCutoff = null;
-      timeSlider.value = datesList.length;
-      timeReadout.textContent = 'All dates';
+    if ((timelineStart || timelineCutoff) && n.kind !== 'wing' && !isNodeInDateRange(n)) {
+      if (timelineStart && (!n.date || n.date < timelineStart)) timelineStart = null;
+      if (timelineCutoff && (!n.date || n.date > timelineCutoff)) timelineCutoff = null;
+      activeDatePreset = null;
+      syncDateControlsUI();
       changed = true;
     }
     if (changed) {
@@ -6274,15 +6469,16 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         || filterState.layers.size < VALID_LAYERS_LIST.length;
       btnViewMenu.classList.toggle('has-dot', hasCustomView);
     }
+    const hasDateFilter = Boolean(timelineStart || timelineCutoff);
     if (bottomHudEl) {
-      const expandTime = timelineExpanded || layout === 'timeline' || Boolean(timelineCutoff) || timelinePlaying;
+      const expandTime = timelineExpanded || (!timelineUserCollapsed && (layout === 'timeline' || hasDateFilter || timelinePlaying));
       bottomHudEl.classList.toggle('time-expanded', expandTime);
     }
     if (timePillLbl) {
-      timePillLbl.textContent = timelineCutoff || 'All dates';
+      timePillLbl.textContent = formatDateRangeLabel();
     }
     if (btnTimelineToggle) {
-      btnTimelineToggle.classList.toggle('active', Boolean(timelineCutoff) || timelineExpanded || layout === 'timeline');
+      btnTimelineToggle.classList.toggle('active', hasDateFilter || timelineExpanded || layout === 'timeline');
     }
   }
 
@@ -6291,6 +6487,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const inspOpen = Boolean(inspectorEl && !inspectorEl.classList.contains('closed'));
     if (canvasDockEl) {
       canvasDockEl.classList.toggle('insp-shifted', inspOpen);
+    }
+    if (bottomHudEl) {
+      bottomHudEl.classList.toggle('insp-shifted', inspOpen);
     }
     if (obsCornerBar) {
       const showCorner = isObs && !tuneOpen && !inspOpen;
@@ -6797,6 +6996,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       'project=' + projVal,
       'open=' + (openItemsOnly ? '1' : '0'),
     ];
+    if (timelineStart) {
+      parts.push('from=' + encodeURIComponent(timelineStart));
+    }
+    if (timelineCutoff) {
+      parts.push('to=' + encodeURIComponent(timelineCutoff));
+    }
     if (selected && selected.id) {
       parts.push('node=' + encodeURIComponent(selected.id));
     }
@@ -6848,6 +7053,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       const hProj = params.get('project');
       const hOpen = params.get('open');
       const hNode = params.get('node');
+      const hFrom = params.get('from');
+      const hTo = params.get('to');
       return {
         hasHash: true,
         skin: hSkin && VALID_SKINS_SET.has(hSkin) ? hSkin : null,
@@ -6855,6 +7062,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         project: hProj,
         open: hOpen === null ? null : (hOpen === '1' || hOpen === 'true'),
         node: hNode || null,
+        from: hFrom && isValidIsoDate(hFrom) ? hFrom : null,
+        to: hTo && isValidIsoDate(hTo) ? hTo : null,
       };
     } catch (_) {
       return { hasHash: false };
@@ -6994,6 +7203,16 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       layout = BOOT.defaultLayout || 'force3d';
     }
 
+    if (hash.hasHash && (hash.from !== null || hash.to !== null || fromHashChange)) {
+      let fVal = hash.from || null;
+      let tVal = hash.to || null;
+      if (fVal && tVal && fVal > tVal) tVal = fVal;
+      timelineStart = fVal;
+      timelineCutoff = tVal;
+      activeDatePreset = null;
+      syncDateControlsUI();
+    }
+
     if (hash.node && BY_ID.has(hash.node)) {
       const target = BY_ID.get(hash.node);
       if (!hash.project && target.wing && !filterState.wings.has(target.wing)) {
@@ -7001,6 +7220,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
       if (hash.open === null && openItemsOnly && !isNodeVisible(target)) {
         setOpenItemsOnly(false, { skipFit: true, skipSave: true });
+      }
+      if (!hash.from && !hash.to && (timelineStart || timelineCutoff) && target.kind !== 'wing' && !isNodeInDateRange(target)) {
+        timelineStart = null;
+        timelineCutoff = null;
+        activeDatePreset = null;
+        syncDateControlsUI();
       }
     }
 
@@ -7081,10 +7306,20 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         timelineTimer += 0.016 * Math.max(0.25, spd);
         if (timelineTimer >= 0.45) {
           timelineTimer = 0;
-          let cur = parseInt(timeSlider.value, 10);
-          if (cur >= datesList.length) cur = 0; else cur += 1;
-          timeSlider.value = cur;
-          syncTimelineFromSlider();
+          const maxIdx = Math.max(0, datesList.length - 1);
+          const startIdx = timelineStart ? findStartSliderIndex(timelineStart) : 0;
+          let nextIdx;
+          if (!timelineCutoff) {
+            nextIdx = startIdx;
+          } else {
+            const curIdx = findEndSliderIndex(timelineCutoff);
+            nextIdx = curIdx + 1;
+          }
+          if (nextIdx >= maxIdx) {
+            setDateRange(timelineStart, null, { skipSave: true, keepPreset: false, fromPlayback: true });
+          } else {
+            setDateRange(timelineStart, datesList[Math.max(startIdx, nextIdx)], { skipSave: true, keepPreset: false, fromPlayback: true });
+          }
         }
       }
       if (layout === 'dandelion' && obsidianSim.active) {
@@ -7445,7 +7680,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   if (btnViewMenu) btnViewMenu.addEventListener('click', ev => { ev.stopPropagation(); toggleTopMenu(popView); });
   if (btnTimelineToggle) {
     btnTimelineToggle.addEventListener('click', () => {
-      timelineExpanded = !timelineExpanded;
+      const isOpen = Boolean(bottomHudEl && bottomHudEl.classList.contains('time-expanded'));
+      timelineExpanded = !isOpen;
+      timelineUserCollapsed = isOpen;
       syncTopMenus();
     });
   }
@@ -7548,10 +7785,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const allWings = (RAW.wings || []).map(w => w.wing);
     const isAllProj = allWings.length === 0 || allWings.every(w => filterState.wings.has(w));
     const scopeProj = isAllProj ? `All ${allWings.length} projects` : Array.from(filterState.wings).join(', ');
+    const dateTag = (timelineStart || timelineCutoff) ? ` · ${formatDateRangeLabel()}` : '';
     if (recentScopeNoteEl) {
       recentScopeNoteEl.textContent = openItemsOnly
-        ? `Unfinished tasks across ${scopeProj} — click any card to inspect or copy brief`
-        : `Scope: ${scopeProj}`;
+        ? `Unfinished tasks across ${scopeProj}${dateTag} — click any card to inspect or copy brief`
+        : `Scope: ${scopeProj}${dateTag}`;
     }
 
     if (!sessions.length) {
@@ -8274,6 +8512,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     syncTagsBtn();
     if (obsidianSim.timelapseActive) stopObsidianTimelapse();
     obsidianSimForceFresh = true;
+    timelinePlaying = false;
+    if (btnPlayTime) btnPlayTime.textContent = '▶';
+    timelineStart = null;
+    timelineCutoff = null;
+    activeDatePreset = null;
+    syncDateControlsUI();
     setOpenItemsOnly(false, { skipFit: true, skipSave: true });
     if (recentOpen && recentOpenedByBacklog) {
       recentOpenedByBacklog = false;
@@ -8401,35 +8645,193 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     targetPanX = 0; targetPanY = 0;
   });
 
-  function syncTimelineFromSlider() {
-    const idx = parseInt(timeSlider.value, 10);
-    if (!datesList.length || idx >= datesList.length) {
-      timelineCutoff = null;
-      timeReadout.textContent = 'All dates';
-    } else {
-      timelineCutoff = datesList[Math.max(0, idx)];
-      timeReadout.textContent = timelineCutoff;
+  function findStartSliderIndex(isoStr) {
+    if (!datesList.length) return 0;
+    if (!isoStr) return 0;
+    for (let i = 0; i < datesList.length; i++) {
+      if (datesList[i] >= isoStr) return i;
     }
-    if (layout === 'force3d' || layout === 'orbital' || layout === 'dendrites' || layout === 'dandelion' || layout === 'tree' || layout === 'radial' || layout === 'kg') {
-      computeLayoutTargets(false);
+    return datesList.length - 1;
+  }
+
+  function findEndSliderIndex(isoStr) {
+    if (!datesList.length) return 0;
+    const maxIdx = datesList.length - 1;
+    if (!isoStr) return maxIdx;
+    for (let i = maxIdx; i >= 0; i--) {
+      if (datesList[i] <= isoStr) return i;
     }
+    return 0;
+  }
+
+  function syncDateControlsUI() {
+    const maxIdx = Math.max(0, datesList.length - 1);
+    const fromIdx = timelineStart ? findStartSliderIndex(timelineStart) : 0;
+    const toIdx = timelineCutoff ? findEndSliderIndex(timelineCutoff) : maxIdx;
+    const clampedFrom = Math.min(fromIdx, toIdx);
+    const clampedTo = Math.max(clampedFrom, toIdx);
+
+    if (timeFromSlider) {
+      timeFromSlider.value = clampedFrom;
+      timeFromSlider.style.zIndex = (maxIdx > 0 && clampedFrom >= maxIdx - 1) ? '5' : '3';
+    }
+    if (timeSlider) {
+      timeSlider.value = clampedTo;
+      timeSlider.style.zIndex = '4';
+    }
+    if (dualRangeFill) {
+      const denom = Math.max(1, maxIdx);
+      const leftPct = datesList.length <= 1 ? 0 : (clampedFrom / denom) * 100;
+      const rightPct = datesList.length <= 1 ? 100 : (clampedTo / denom) * 100;
+      dualRangeFill.style.left = leftPct + '%';
+      dualRangeFill.style.width = Math.max(0, rightPct - leftPct) + '%';
+    }
+    if (dateFromInput && document.activeElement !== dateFromInput) {
+      dateFromInput.value = timelineStart || '';
+    }
+    if (dateFromInput) dateFromInput.classList.toggle('has-val', Boolean(timelineStart));
+    if (dateToInput && document.activeElement !== dateToInput) {
+      dateToInput.value = timelineCutoff || '';
+    }
+    if (dateToInput) dateToInput.classList.toggle('has-val', Boolean(timelineCutoff));
+
+    const label = formatDateRangeLabel();
+    if (timeReadout) timeReadout.textContent = label;
+    if (timePillLbl) timePillLbl.textContent = label;
+
+    const isAll = !timelineStart && !timelineCutoff;
+    if (btnTimeAll) btnTimeAll.classList.toggle('active', isAll);
+    datePresetBtns.forEach(btn => {
+      const days = Number(btn.dataset.datePreset);
+      btn.classList.toggle('active', activeDatePreset === days && !timelineCutoff);
+    });
+  }
+
+  function setDateRange(fromStr, toStr, opts) {
+    const options = opts || {};
+    let nextFrom = (fromStr && isValidIsoDate(fromStr)) ? fromStr : null;
+    let nextTo = (toStr && isValidIsoDate(toStr)) ? toStr : null;
+    if (nextFrom && nextTo && nextFrom > nextTo) {
+      if (options.anchor === 'to') nextFrom = nextTo;
+      else nextTo = nextFrom;
+    }
+    timelineStart = nextFrom;
+    timelineCutoff = nextTo;
+    if (!options.keepPreset) activeDatePreset = null;
+    if (!options.fromPlayback && timelinePlaying) {
+      timelinePlaying = false;
+      if (btnPlayTime) btnPlayTime.textContent = '▶';
+    }
+    syncDateControlsUI();
+    obsLegendSig = '';
+    if (layout === 'dandelion') obsidianSimForceFresh = true;
+    computeLayoutTargets(false);
+    if (options.fit) fitVisibleCamera();
     syncTopMenus();
     if (recentOpen) renderRecentPanel();
+    if (!options.skipSave) scheduleSaveState();
   }
-  timeSlider.addEventListener('input', syncTimelineFromSlider);
-  document.getElementById('btn-time-all').addEventListener('click', () => {
-    timelinePlaying = false; btnPlayTime.textContent = '▶';
-    timeSlider.value = datesList.length;
-    syncTimelineFromSlider();
+
+  function syncTimelineFromSliders(changedHandle) {
+    if (!datesList.length) return;
+    const maxIdx = datesList.length - 1;
+    let fromIdx = timeFromSlider ? parseInt(timeFromSlider.value, 10) : 0;
+    let toIdx = parseInt(timeSlider.value, 10);
+    if (!Number.isFinite(fromIdx)) fromIdx = 0;
+    if (!Number.isFinite(toIdx)) toIdx = maxIdx;
+    if (fromIdx > toIdx) {
+      if (changedHandle === 'from') toIdx = fromIdx;
+      else fromIdx = toIdx;
+    }
+    const nextFrom = fromIdx <= 0 ? null : datesList[Math.min(maxIdx, fromIdx)];
+    const nextTo = toIdx >= maxIdx ? null : datesList[Math.max(0, toIdx)];
+    // Force both inputs to reflect slider values even if previously focused
+    if (dateFromInput) dateFromInput.value = nextFrom || '';
+    if (dateToInput) dateToInput.value = nextTo || '';
+    setDateRange(nextFrom, nextTo, { anchor: changedHandle });
+  }
+
+  function applyDatePreset(days) {
+    const nDays = Number(days);
+    if (!Number.isFinite(nDays) || nDays <= 0) {
+      setDateRange(null, null, { fit: true });
+      return;
+    }
+    const anchorDay = datesList.length ? datesList[datesList.length - 1] : new Date().toISOString().slice(0, 10);
+    const startDay = shiftIsoDate(anchorDay, -(nDays - 1));
+    activeDatePreset = nDays;
+    if (dateFromInput) dateFromInput.value = startDay || '';
+    if (dateToInput) dateToInput.value = '';
+    setDateRange(startDay, null, { keepPreset: true, fit: true });
+  }
+
+  if (timeFromSlider) {
+    timeFromSlider.addEventListener('input', () => syncTimelineFromSliders('from'));
+  }
+  timeSlider.addEventListener('input', () => syncTimelineFromSliders('to'));
+
+  if (dateFromInput) {
+    const handleFromInput = (shouldFit) => {
+      const val = (dateFromInput.value || '').trim();
+      if (!val) {
+        setDateRange(null, timelineCutoff, { anchor: 'from', fit: shouldFit });
+      } else if (isValidIsoDate(val)) {
+        setDateRange(val, timelineCutoff, { anchor: 'from', fit: shouldFit });
+      }
+    };
+    dateFromInput.addEventListener('input', () => handleFromInput(false));
+    dateFromInput.addEventListener('change', () => {
+      handleFromInput(true);
+      syncDateControlsUI();
+    });
+    dateFromInput.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') { handleFromInput(true); dateFromInput.blur(); }
+    });
+  }
+
+  if (dateToInput) {
+    const handleToInput = (shouldFit) => {
+      const val = (dateToInput.value || '').trim();
+      if (!val) {
+        setDateRange(timelineStart, null, { anchor: 'to', fit: shouldFit });
+      } else if (isValidIsoDate(val)) {
+        setDateRange(timelineStart, val, { anchor: 'to', fit: shouldFit });
+      }
+    };
+    dateToInput.addEventListener('input', () => handleToInput(false));
+    dateToInput.addEventListener('change', () => {
+      handleToInput(true);
+      syncDateControlsUI();
+    });
+    dateToInput.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') { handleToInput(true); dateToInput.blur(); }
+    });
+  }
+
+  datePresetBtns.forEach(btn => {
+    btn.addEventListener('click', () => applyDatePreset(Number(btn.dataset.datePreset)));
   });
+
+  if (btnTimeAll) {
+    btnTimeAll.addEventListener('click', () => {
+      if (dateFromInput) dateFromInput.value = '';
+      if (dateToInput) dateToInput.value = '';
+      setDateRange(null, null, { fit: true });
+    });
+  }
+
   btnPlayTime.addEventListener('click', () => {
     if (!datesList.length) return;
     timelinePlaying = !timelinePlaying;
     btnPlayTime.textContent = timelinePlaying ? '⏸' : '▶';
-    if (timelinePlaying && parseInt(timeSlider.value, 10) >= datesList.length) {
-      timeSlider.value = 0;
-      syncTimelineFromSlider();
+    if (timelinePlaying) {
+      const maxIdx = Math.max(0, datesList.length - 1);
+      const startIdx = timelineStart ? findStartSliderIndex(timelineStart) : 0;
+      if (!timelineCutoff || findEndSliderIndex(timelineCutoff) >= maxIdx) {
+        setDateRange(timelineStart, datesList[startIdx], { skipSave: true, fromPlayback: true });
+      }
     }
+    syncTopMenus();
   });
 
   // Expose tiny debug hook for automated checks
@@ -8446,6 +8848,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       edges: EDGES.length,
       mode: BOOT.mode,
       selectedId: selected ? selected.id : null,
+      timelineStart,
       timelineCutoff,
       pinnedCount: (userOffsets.get(layout) || new Map()).size,
       tuneOpen,
@@ -8460,6 +8863,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     setMoveMode,
     fitVisibleCamera,
     setOpenItemsOnly,
+    setDateRange,
+    applyDatePreset,
     toggleEntities,
     toggleOpenTasks,
     toggleConceptTags,
