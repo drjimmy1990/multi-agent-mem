@@ -862,6 +862,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       <div class="hud-right">
         <button id="btn-entities" type="button" class="btn btn-sm" title="1-click hide or show KG Entity nodes (shortcut: E)">Entities: On</button>
         <button id="btn-tasks" type="button" class="btn btn-sm" title="1-click show or hide Open Task badges on sessions &amp; task dots in Second Brain (shortcut: O)">Open: On</button>
+        <button id="btn-tags" type="button" class="btn btn-sm is-muted-toggle" style="display:none;" title="Optional auto-extracted Concept Tags &amp; halo stubs in Second Brain — Off = 100% real vault data only, On = dense Second Brain (shortcut: G)">Tags: Off</button>
 
         <!-- Unified Visibility & Layers Menu -->
         <div id="view-menu-wrap" class="hud-menu-wrap">
@@ -1168,6 +1169,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const btnHop = document.getElementById('btn-hop');
   const btnEntities = document.getElementById('btn-entities');
   const btnTasks = document.getElementById('btn-tasks');
+  const btnTags = document.getElementById('btn-tags');
   const btnLabels = document.getElementById('btn-labels');
   const btnMotion = document.getElementById('btn-motion');
   const btnFilters = document.getElementById('btn-filters');
@@ -1266,6 +1268,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const VALID_LAYOUTS_SET = new Set(['force3d', 'orbital', 'dendrites', 'dandelion', 'tree', 'timeline', 'radial', 'kg']);
   const VALID_LAYERS_LIST = ['structure', 'decisions', 'kg', 'tunnels', 'similarity'];
   const VALID_KINDS_LIST = ['wing', 'session', 'decision', 'handoff', 'entity', 'outcome', 'task', 'tag'];
+  const DEFAULT_KINDS_LIST = ['wing', 'session', 'decision', 'handoff', 'entity', 'outcome', 'task'];
 
   // Runtime state (preserved across skin & layout switches!)
   let skin = BOOT.defaultSkin || 'nebula';
@@ -1372,10 +1375,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   let timelinePlaying = false;
   let timelineTimer = 0;
 
-  // Filter state
+  // Filter state (Option A default: 100% real vault data; auto-extracted Concept Tags are opt-in via Tags: On)
   const filterState = {
     layers: new Set(VALID_LAYERS_LIST),
-    kinds: new Set(VALID_KINDS_LIST),
+    kinds: new Set(DEFAULT_KINDS_LIST),
     wings: new Set(),
     sources: new Set(),
     statuses: new Set(['indexed', 'partial', 'needs_export', 'awaiting_summary']),
@@ -2142,6 +2145,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
         if (grp === 'kind' && cb.value === 'entity') {
           toggleEntities(cb.checked);
+          return;
+        }
+        if (grp === 'kind' && cb.value === 'tag') {
+          toggleConceptTags(cb.checked);
           return;
         }
         const setMap = { layer: filterState.layers, kind: filterState.kinds, wing: filterState.wings, source: filterState.sources, status: filterState.statuses };
@@ -4234,7 +4241,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const deg = (inSim && n._simDeg !== undefined) ? n._simDeg : (BASE_ADJ.get(n.id) || []).length;
     if (groupBy === 'role') {
       if (n.kind === 'wing') return 'role:hub';
-      if (n.kind === 'session') return isObsidianOrphanNode(n) ? 'role:tag' : 'role:session';
+      if (n.kind === 'session') return 'role:session';
       if (n.kind === 'handoff') return 'role:handoff';
       if (n.kind === 'decision') return 'role:decision';
       if (n.kind === 'outcome') return 'role:outcome';
@@ -6315,6 +6322,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       toggleEntities(!filterState.kinds.has('entity'));
       return;
     }
+    if (gKey === 'role:tag') {
+      toggleConceptTags(!filterState.kinds.has('tag'));
+      return;
+    }
     if (ROLE_KINDS_BY_GROUP[gKey]) {
       const ks = ROLE_KINDS_BY_GROUP[gKey];
       const currentlyOn = ks.some(k => filterState.kinds.has(k));
@@ -6594,6 +6605,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       else fitVisibleCamera();
     }
     syncStageCursorClass();
+    syncTagsBtn();
     syncTuneUI();
     syncTopMenus();
     if (!isBooting && !(opts && opts.skipSave)) scheduleSaveState();
@@ -6762,7 +6774,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const allWings = (RAW.wings || []).map(w => w.wing);
     const isAllWings = allWings.length === 0 || allWings.every(w => filterState.wings.has(w));
     const payload = {
-      uiVersion: 6,
+      uiVersion: 7,
       skin,
       layout,
       labelMode,
@@ -6835,6 +6847,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const explicitBootLayout = Boolean(BOOT.defaultLayout && BOOT.defaultLayout !== 'force3d' && VALID_LAYOUTS_SET.has(BOOT.defaultLayout));
 
     const savedV6 = Boolean(saved && (Number(saved.uiVersion || 0) >= 6 || saved.hasCleanGraphV5));
+    const savedV7 = Boolean(saved && Number(saved.uiVersion || 0) >= 7);
     if (!fromHashChange && saved) {
       if (typeof saved.labelMode === 'string' && ['off', 'minimal', 'auto', 'all'].includes(saved.labelMode)) {
         labelMode = saved.labelMode;
@@ -6859,6 +6872,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         const nextKinds = saved.kinds.filter(k => VALID_KINDS_LIST.includes(k));
         if (nextKinds.length || saved.kinds.length === 0) {
           filterState.kinds = new Set(nextKinds);
+          if (!savedV7) filterState.kinds.delete('tag');
         }
       }
       if (saved.userOffsets) {
@@ -6896,6 +6910,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     syncLabelsBtn();
     syncEntitiesBtn();
     syncTasksBtn();
+    syncTagsBtn();
 
     const allWings = (RAW.wings || []).map(w => w.wing);
     if (hash.project !== undefined && hash.project !== null) {
@@ -7847,6 +7862,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     syncLabelsBtn();
     syncEntitiesBtn();
     syncTasksBtn();
+    syncTagsBtn();
     if (needsLayout) {
       computeLayoutTargets(false);
       if (needsFit && !(opts && opts.skipFit)) fitVisibleCamera();
@@ -7867,6 +7883,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     syncLabelsBtn();
     syncEntitiesBtn();
     syncTasksBtn();
+    syncTagsBtn();
     computeLayoutTargets(false);
     fitVisibleCamera();
     firePulse(selected || hovered || BY_ID.get(egoCenterId));
@@ -7881,6 +7898,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     syncLabelsBtn();
     syncEntitiesBtn();
     syncTasksBtn();
+    syncTagsBtn();
     computeLayoutTargets(false);
     fitVisibleCamera();
     scheduleSaveState();
@@ -8017,6 +8035,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     } else if ((ev.key === 'o' || ev.key === 'O') && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
       ev.preventDefault();
       toggleOpenTasks();
+    } else if ((ev.key === 'g' || ev.key === 'G') && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      if (isAtomicAllowed()) {
+        ev.preventDefault();
+        toggleConceptTags();
+      }
     } else if (ev.key === 'm' || ev.key === 'M') {
       setMoveMode(!moveMode);
     }
@@ -8036,7 +8059,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   document.getElementById('btn-reset-filters').addEventListener('click', () => {
     filterState.layers = new Set(VALID_LAYERS_LIST);
-    filterState.kinds = new Set(VALID_KINDS_LIST);
+    filterState.kinds = new Set(DEFAULT_KINDS_LIST);
     filterState.wings = new Set((RAW.wings || []).map(w => w.wing));
     filterState.sources = new Set(RAW.sources || ['antigravity', 'antigravity-ide', 'antigravity-cli', 'codex', 'claude']);
     filterState.statuses = new Set(['indexed', 'partial', 'needs_export', 'awaiting_summary']);
@@ -8044,6 +8067,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     buildProjectPills();
     syncEntitiesBtn();
     syncTasksBtn();
+    syncTagsBtn();
     obsLegendSig = '';
     computeLayoutTargets(false);
     fitVisibleCamera();
@@ -8140,9 +8164,40 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     return nextOn;
   }
 
+  function syncTagsBtn() {
+    const on = filterState.kinds.has('tag');
+    if (btnTags) {
+      btnTags.style.display = isAtomicAllowed() ? 'inline-flex' : 'none';
+      btnTags.textContent = on ? 'Tags: On' : 'Tags: Off';
+      btnTags.classList.toggle('is-muted-toggle', !on);
+      btnTags.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+
+  function toggleConceptTags(forceOn) {
+    const nextOn = typeof forceOn === 'boolean' ? forceOn : !filterState.kinds.has('tag');
+    if (nextOn) {
+      filterState.kinds.add('tag');
+    } else {
+      filterState.kinds.delete('tag');
+      if (obsPinnedGroup === 'role:tag') obsPinnedGroup = null;
+    }
+    obsLegendSig = '';
+    syncTagsBtn();
+    buildFilterUI();
+    if (layout === 'dandelion') {
+      obsidianSimForceFresh = true;
+      computeLayoutTargets(false);
+      fitVisibleCamera();
+    }
+    scheduleSaveState();
+    return nextOn;
+  }
+
   btnLabels.addEventListener('click', () => cycleLabelMode());
   if (btnEntities) btnEntities.addEventListener('click', () => toggleEntities());
   if (btnTasks) btnTasks.addEventListener('click', () => toggleOpenTasks());
+  if (btnTags) btnTags.addEventListener('click', () => toggleConceptTags());
 
   btnMotion.addEventListener('click', () => {
     motionPaused = !motionPaused;
@@ -8174,7 +8229,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     btnHop.textContent = 'Hop: Off';
     btnHop.classList.remove('active');
     filterState.layers = new Set(VALID_LAYERS_LIST);
-    filterState.kinds = new Set(VALID_KINDS_LIST);
+    filterState.kinds = new Set(DEFAULT_KINDS_LIST);
     filterState.wings = new Set((RAW.wings || []).map(w => w.wing));
     filterState.sources = new Set(RAW.sources || ['antigravity', 'antigravity-ide', 'antigravity-cli', 'codex', 'claude']);
     filterState.statuses = new Set(['indexed', 'partial', 'needs_export', 'awaiting_summary']);
@@ -8183,6 +8238,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     syncLabelsBtn();
     syncEntitiesBtn();
     syncTasksBtn();
+    syncTagsBtn();
     if (obsidianSim.timelapseActive) stopObsidianTimelapse();
     obsidianSimForceFresh = true;
     setOpenItemsOnly(false, { skipFit: true, skipSave: true });
@@ -8302,6 +8358,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     setOpenItemsOnly,
     toggleEntities,
     toggleOpenTasks,
+    toggleConceptTags,
     toggleDock,
     toggleRecent,
     jumpToLatestSession,

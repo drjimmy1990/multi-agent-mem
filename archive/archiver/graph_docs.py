@@ -1103,9 +1103,9 @@ _DOCS_TEMPLATE = r"""<!DOCTYPE html>
           </h3>
           <ul class="ctrl-list">
             <li>
-              <div class="ctrl-head"><span>Entities: On / Off &amp; Open: On / Off</span> <span class="kbd">E</span> <span class="kbd">O</span></div>
-              <span class="i18n-en">1-click top-bar toggles: <code>Entities</code> hides or shows shared KG Entities (<code>GitHub</code>, <code>SQLite</code>); <code>Open</code> deterministically shows or hides all yellow task-count badges on sessions (and the individual amber Open Task leaf nodes in <code>Second Brain</code>).</span>
-              <span class="i18n-ar">أزرار مباشرة بضغطة واحدة: <code>Entities</code> لإخفاء أو إظهار الكيانات التقنية المشتركة، و<code>Open</code> لإظهار أو إخفاء جميع شارات أرقام المهام الصفراء على الجلسات (وأوراق المهام المفتوحة في <code>Second Brain</code>) بثبات كامل.</span>
+              <div class="ctrl-head"><span>Entities · Open · Tags (2nd Brain)</span> <span class="kbd">E</span> <span class="kbd">O</span> <span class="kbd">G</span></div>
+              <span class="i18n-en">1-click top-bar toggles: <code>Entities</code> hides/shows KG Entities; <code>Open</code> shows/hides yellow task-count badges on sessions (and task dots in <code>Second Brain</code>); <code>Tags: Off/On</code> (in <code>Second Brain</code>) defaults to <strong>Off</strong> (100% real vault data only) and toggles optional auto-extracted Concept Tags &amp; outer halo stubs.</span>
+              <span class="i18n-ar">أزرار مباشرة بضغطة واحدة: <code>Entities</code> للكيانات المشتركة، و<code>Open</code> لشارات أرقام المهام الصفراء ونقاط المهام في <code>Second Brain</code>، و<code>Tags: Off/On</code> (يظهر في <code>Second Brain</code> ويكون <strong>Off</strong> افتراضياً لعرض البيانات الحقيقية ١٠٠٪ فقط، ويمكن تفعيله اختيارياً لإظهار الوسوم التلقائية والهالة المحيطية).</span>
             </li>
             <li>
               <div class="ctrl-head"><span>👁 View ▾ — Labels, Hop Focus &amp; Edge Layers</span> <span class="kbd">L</span></div>
@@ -1295,8 +1295,8 @@ _DOCS_TEMPLATE = r"""<!DOCTYPE html>
               <span class="i18n-ar">وسم / عقدة الهالة المحيطية</span>
               <span class="hex-tag">#8c97b3</span>
             </div>
-            <p class="role-desc i18n-en">Lightweight tags &amp; degree-0/1 stubs resting on the outer 360° equilibrium ring in <code>Obsidian Graph</code> (hideable via <code>Orphan Perimeter Halo</code>).</p>
-            <p class="role-desc i18n-ar">وسوم خفيفة وعقد منفردة تستقر بهدوء على الحلقة المحيطية الخارجية ٣٦٠° في وضع <code>Obsidian</code> لمنع التزاحم في المركز.</p>
+            <p class="role-desc i18n-en">Optional auto-extracted keyword tags &amp; degree-0/1 stubs for extra <code>Second Brain</code> halo density. <strong>Off by default</strong> (100% real vault data); toggle anytime with <code>Tags: On/Off</code> (<code>G</code>).</p>
+            <p class="role-desc i18n-ar">وسوم تلقائية اختيارية لإثراء الهالة المحيطية ٣٦٠° في <code>Second Brain</code>. <strong>مطفأة افتراضياً</strong> لعرض البيانات الحقيقية ١٠٠٪ فقط، ويمكن تفعيلها بزر <code>Tags: On/Off</code> (<code>G</code>).</p>
           </div>
         </div>
 
@@ -1760,6 +1760,14 @@ _DOCS_TEMPLATE = r"""<!DOCTYPE html>
             <td>
               <span class="i18n-en">Show or hide all yellow Open Task count badges on sessions (and individual task dots in Second Brain).</span>
               <span class="i18n-ar">إظهار أو إخفاء جميع شارات أرقام المهام المفتوحة على الجلسات ونقاط المهام في Second Brain.</span>
+            </td>
+          </tr>
+          <tr>
+            <td><span class="kbd">G</span></td>
+            <td><code>Tags: Off/On</code></td>
+            <td>
+              <span class="i18n-en">In <code>Second Brain</code>: switch between <strong>100% real vault data</strong> (default <code>Tags: Off</code>) and dense auto-extracted Concept Tags + outer halo (<code>Tags: On</code>).</span>
+              <span class="i18n-ar">في تخطيط <code>Second Brain</code>: التبديل بين <strong>البيانات الحقيقية ١٠٠٪ فقط</strong> (الوضع الافتراضي <code>Tags: Off</code>) وبين عرض الوسوم التلقائية والهالة المحيطية الكثيفة (<code>Tags: On</code>).</span>
             </td>
           </tr>
           <tr>
