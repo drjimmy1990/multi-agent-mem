@@ -935,10 +935,67 @@ class TestSessionArchive(unittest.TestCase):
             with self.assertRaises(HTTPError) as ctx_405:
                 urlopen(req_post, timeout=5)
             self.assertEqual(ctx_405.exception.code, 405)
+
+            req_sync_ro = Request(f"{base}/api/sync", data=b"{}", method="POST")
+            with self.assertRaises(HTTPError) as ctx_405_sync:
+                urlopen(req_sync_ro, timeout=5)
+            self.assertEqual(ctx_405_sync.exception.code, 405)
         finally:
             server.shutdown()
             server.server_close()
             thread.join(timeout=3)
+
+        # Opt-in allow_sync=True server: POST /api/graph stays 405, POST /api/sync enforces X-Sync-Token CSRF protection
+        sync_server = create_graph_server(
+            self.config,
+            host="127.0.0.1",
+            port=0,
+            include_pilot=False,
+            palace_dir=palace_dir,
+            query_mempalace=False,
+            allow_sync=True,
+        )
+        sync_port = sync_server.server_address[1]
+        sync_thread = threading.Thread(target=sync_server.serve_forever, daemon=True)
+        sync_thread.start()
+        sbase = f"http://127.0.0.1:{sync_port}"
+        try:
+            with urlopen(f"{sbase}/", timeout=5) as resp:
+                spage = resp.read().decode("utf-8")
+                self.assertIn('id="btn-sync"', spage)
+                m_boot = re.search(r'<script id="boot-config" type="application/json">(.*?)</script>', spage, re.S)
+                self.assertIsNotNone(m_boot)
+                sboot = json.loads(m_boot.group(1))
+                self.assertTrue(sboot["syncEnabled"])
+                token = sboot["syncToken"]
+                self.assertTrue(len(token) >= 16)
+
+            # POST /api/graph STILL 405
+            with self.assertRaises(HTTPError) as ctx_graph_405:
+                urlopen(Request(f"{sbase}/api/graph", data=b"{}", method="POST"), timeout=5)
+            self.assertEqual(ctx_graph_405.exception.code, 405)
+
+            # POST /api/sync without valid CSRF token -> 403
+            with self.assertRaises(HTTPError) as ctx_403_no_tok:
+                urlopen(Request(f"{sbase}/api/sync", data=b"{}", method="POST"), timeout=5)
+            self.assertEqual(ctx_403_no_tok.exception.code, 403)
+
+            # POST /api/sync with valid X-Sync-Token -> 200 JSON summary
+            req_ok = Request(
+                f"{sbase}/api/sync",
+                data=b'{"scan_stores":false}',
+                method="POST",
+                headers={"Content-Type": "application/json", "X-Sync-Token": token},
+            )
+            with urlopen(req_ok, timeout=10) as resp:
+                self.assertEqual(resp.status, 200)
+                sync_data = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(sync_data["ok"])
+                self.assertEqual(sync_data["total_sessions"], 6)
+        finally:
+            sync_server.shutdown()
+            sync_server.server_close()
+            sync_thread.join(timeout=3)
 
     def test_08_kg_sync_deterministic_and_idempotent(self) -> None:
         palace_dir, ag_key, _ = self._seed_graph_fixtures()

@@ -29,6 +29,8 @@ def render_graph_html(
     title: str = "Memory & Session Graph Explorer",
     showcase_available: bool = False,
     docs_href: str = "/docs",
+    sync_enabled: bool = False,
+    sync_token: str = "",
 ) -> str:
     del showcase_available  # Kept in signature for caller backwards compatibility
     norm_skin = "obsidian" if default_skin == "obsidian_classic" else default_skin
@@ -39,6 +41,8 @@ def render_graph_html(
         "defaultSkin": skin,
         "defaultLayout": layout,
         "docsHref": docs_href,
+        "syncEnabled": bool(sync_enabled and mode == "live"),
+        "syncToken": sync_token if (sync_enabled and mode == "live") else "",
     }
     return _HTML_TEMPLATE.replace("__TITLE__", title).replace(
         "__BOOT_CONFIG__", _safe_embed_json(boot_cfg)
@@ -202,12 +206,14 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   .hud-row-dock { z-index: 5; }
   .hud-bar {
     position: relative; z-index: 30;
-    display: flex; align-items: center; gap: 5px; flex-wrap: nowrap;
-    padding: 6px 10px; border-radius: var(--radius); width: 100%;
+    display: flex; align-items: center; gap: 4px; flex-wrap: nowrap;
+    padding: 5px 8px; border-radius: var(--radius); width: 100%;
   }
   .hud-left, .hud-right {
-    display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+    display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
   }
+  .hud-bar .btn { padding: 4px 7px; font-size: 11px; gap: 4px; }
+  .hud-bar .btn-sm { padding: 3px 6px; font-size: 10.5px; }
   .hud-right { margin-left: auto; }
   .hud-menu-wrap { position: relative; display: inline-flex; }
   .hud-pop {
@@ -271,26 +277,26 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .btn-docs:hover { filter: brightness(1.15); }
   .brand {
-    display: flex; align-items: center; gap: 8px; padding-right: 6px;
+    display: flex; align-items: center; gap: 6px; padding-right: 5px;
     border-right: 1px solid var(--glass-border);
   }
   .brand-dot {
-    width: 10px; height: 10px; border-radius: 50%;
+    width: 9px; height: 9px; border-radius: 50%;
     background: var(--accent); box-shadow: 0 0 12px var(--accent);
   }
   .brand-title {
-    font-family: var(--font-display); font-weight: 600; letter-spacing: 0.03em;
-    font-size: 13.5px; white-space: nowrap;
+    font-family: var(--font-display); font-weight: 600; letter-spacing: 0.02em;
+    font-size: 13px; white-space: nowrap;
   }
   .mode-pill {
-    font-family: var(--font-mono); font-size: 10.5px; padding: 2px 7px;
+    font-family: var(--font-mono); font-size: 9.5px; padding: 2px 6px;
     border-radius: 999px; border: 1px solid var(--glass-border);
     color: var(--accent); background: var(--accent-soft); white-space: nowrap;
   }
 
   .search-wrap {
     position: relative; display: flex; align-items: center; gap: 4px;
-    flex: 1 1 200px; max-width: 340px; min-width: 155px;
+    flex: 1 1 130px; max-width: 340px; min-width: 112px;
     background: rgba(2, 6, 16, 0.55); border: 1px solid var(--glass-border);
     border-radius: 9px; padding: 2px 6px;
     transition: border-color 0.16s ease;
@@ -792,6 +798,24 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     .canvas-dock.insp-shifted { right: 12px; }
   }
 
+  /* Floating Sync Status Toast */
+  .sync-toast {
+    position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+    z-index: 9700; pointer-events: none;
+    padding: 7px 14px; border-radius: 999px;
+    font-family: var(--font-mono); font-size: 11.5px; color: var(--ok-text);
+    background: rgba(8, 22, 18, 0.94); border: 1px solid var(--ok-border);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.62);
+    opacity: 0; transition: opacity 0.2s ease, transform 0.2s ease;
+    white-space: nowrap; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis;
+  }
+  .sync-toast.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .sync-toast.is-warn { color: var(--warn-text); background: rgba(28, 20, 6, 0.94); border-color: var(--warn-border); }
+  .sync-toast.is-err { color: var(--danger-text); background: rgba(34, 10, 16, 0.94); border-color: var(--danger-border); }
+  .btn-sync { border-color: var(--ok-border); color: var(--ok-text); background: var(--ok-bg); font-weight: 600; }
+  .btn-sync:hover { filter: brightness(1.16); }
+  .btn-sync:disabled { opacity: 0.65; cursor: wait; }
+
   /* Floating Hover Tooltip */
   .hover-tip {
     position: fixed; z-index: 9600; pointer-events: none; max-width: 310px;
@@ -826,6 +850,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           <span class="brand-dot"></span>
           <span class="brand-title">Memory Graph</span>
           <span id="mode-pill" class="mode-pill">OFFLINE</span>
+          <button id="btn-sync" type="button" class="btn btn-sm btn-sync" style="display:none;" title="Sync pending drawers to MemPalace, update Temporal KG &amp; tunnels, and refresh live graph">⟳ Sync</button>
         </div>
 
         <!-- Compact Skin Dropdown -->
@@ -1129,6 +1154,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   <button id="btn-reset" type="button" class="btn btn-sm" title="Reset camera view, filters, and pinned node positions">↺</button>
 </div>
 
+<div id="sync-toast" class="sync-toast" role="status" aria-live="polite"></div>
 <div id="hover-tip" class="hover-tip"></div>
 <div id="search-dropdown" class="search-dropdown glass" role="listbox" aria-label="Search results" style="display:none;"></div>
 
@@ -1166,6 +1192,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const statEdges = document.getElementById('stat-edges');
   const statFps = document.getElementById('stat-fps');
   const btnRefresh = document.getElementById('btn-refresh');
+  const btnSync = document.getElementById('btn-sync');
+  const syncToastEl = document.getElementById('sync-toast');
   const btnHop = document.getElementById('btn-hop');
   const btnEntities = document.getElementById('btn-entities');
   const btnTasks = document.getElementById('btn-tasks');
@@ -1253,10 +1281,15 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   // Mode setup
   const isLive = BOOT.mode === 'live';
   if (isLive) {
-    modePill.textContent = RAW.mempalace_available ? 'LIVE · MEMPALACE' : 'LIVE · SQLITE ONLY';
+    modePill.textContent = RAW.mempalace_available ? 'LIVE · MCP' : 'LIVE · SQLITE';
+    modePill.title = RAW.mempalace_available ? 'Live loopback server connected to MemPalace MCP' : 'Live loopback server (SQLite only — MemPalace offline)';
     btnRefresh.style.display = 'inline-flex';
+    if (btnSync && BOOT.syncEnabled && BOOT.syncToken) {
+      btnSync.style.display = 'inline-flex';
+    }
   } else {
-    modePill.textContent = 'OFFLINE SNAPSHOT';
+    modePill.textContent = 'OFFLINE';
+    modePill.title = 'Self-contained offline snapshot';
     searchModeEl.value = 'local';
     Array.from(searchModeEl.options).forEach(opt => {
       if (opt.value !== 'local') opt.disabled = true;
@@ -8261,20 +8294,91 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     savePersistedState();
   });
 
+  let syncToastTimer = null;
+  function showSyncToast(msg, kind) {
+    if (!syncToastEl) return;
+    syncToastEl.textContent = msg;
+    syncToastEl.classList.remove('is-warn', 'is-err');
+    if (kind === 'warn') syncToastEl.classList.add('is-warn');
+    else if (kind === 'err') syncToastEl.classList.add('is-err');
+    syncToastEl.classList.add('visible');
+    clearTimeout(syncToastTimer);
+    syncToastTimer = setTimeout(() => syncToastEl.classList.remove('visible'), 4600);
+  }
+
+  async function reloadLiveGraph() {
+    const resp = await fetch('/api/graph');
+    if (!resp.ok) return null;
+    const fresh = await resp.json();
+    initGraphData(fresh, true);
+    if (recentOpen) renderRecentPanel();
+    syncObsCornerBar();
+    modePill.textContent = fresh.mempalace_available ? 'LIVE · MCP' : 'LIVE · SQLITE';
+    modePill.title = fresh.mempalace_available ? 'Live loopback server connected to MemPalace MCP' : 'Live loopback server (SQLite only — MemPalace offline)';
+    return fresh;
+  }
+
+  let syncInFlight = false;
+  async function runLiveSync() {
+    if (!isLive || !BOOT.syncEnabled || !BOOT.syncToken || syncInFlight) return null;
+    syncInFlight = true;
+    if (btnSync) {
+      btnSync.disabled = true;
+      btnSync.textContent = '⟳ Syncing…';
+    }
+    try {
+      const resp = await fetch('/api/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Sync-Token': BOOT.syncToken,
+        },
+        body: JSON.stringify({ scan_stores: false }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        showSyncToast('Sync failed: ' + (data.error || ('HTTP ' + resp.status)), 'err');
+        return null;
+      }
+      const fresh = await reloadLiveGraph();
+      const pub = data.publish || {};
+      const kg = data.kg || {};
+      const pubDelta = (pub.added || 0) + (pub.updated || 0) + (pub.reconciled || 0);
+      const nodeCnt = fresh && fresh.counts ? fresh.counts.nodes : NODES.filter(n => !n._atomicLeaf).length;
+      const parts = [
+        `Synced ✓ (${data.duration_sec || 0}s)`,
+        `Pub +${pubDelta}`,
+        `KG +${kg.triples_added || 0}`,
+        `Tunnels +${kg.tunnels_added || 0}`,
+        `${nodeCnt} base nodes`,
+      ];
+      if (data.awaiting_summary > 0) parts.push(`${data.awaiting_summary} awaiting summary`);
+      const warn = !kg.mempalace_available || (pub.failed || 0) > 0;
+      showSyncToast(parts.join(' · '), warn ? 'warn' : 'ok');
+      return data;
+    } catch (err) {
+      showSyncToast('Sync error: ' + String(err && err.message ? err.message : err), 'err');
+      return null;
+    } finally {
+      syncInFlight = false;
+      if (btnSync) {
+        btnSync.disabled = false;
+        btnSync.textContent = '⟳ Sync';
+      }
+    }
+  }
+
+  if (btnSync) {
+    btnSync.addEventListener('click', () => runLiveSync());
+  }
+
   btnRefresh.addEventListener('click', async () => {
     if (refreshInFlight) return;
     refreshInFlight = true;
     btnRefresh.disabled = true;
     btnRefresh.textContent = '↻ …';
     try {
-      const resp = await fetch('/api/graph');
-      if (resp.ok) {
-        const fresh = await resp.json();
-        initGraphData(fresh, true);
-        if (recentOpen) renderRecentPanel();
-        syncObsCornerBar();
-        modePill.textContent = fresh.mempalace_available ? 'LIVE · MEMPALACE' : 'LIVE · SQLITE ONLY';
-      }
+      await reloadLiveGraph();
     } finally {
       refreshInFlight = false;
       btnRefresh.disabled = false;

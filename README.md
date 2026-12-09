@@ -17,6 +17,24 @@ Switching between AI coding agents usually fragments engineering context across 
 
 ---
 
+## Visual Preview
+
+*(Rendered on 100% synthetic demo data — zero personal transcripts or private repos exposed.)*
+
+| Obsidian Classic (`Second Brain` — Real Vault Data Default) | Nebula 3D (`Solar Rings` + Deterministic Open Task Badges) |
+| :---: | :---: |
+| ![Obsidian Classic Second Brain](docs/screenshots/obsidian-classic.png) | ![Nebula 3D Solar Rings](docs/screenshots/solar-rings-open.png) |
+
+<details>
+<summary><strong>Preview Built-In Bilingual Visual Guide (<code>/docs</code> — English + Arabic RTL)</strong></summary>
+<br />
+
+![Bilingual Visual Guide](docs/screenshots/visual-docs.png)
+
+</details>
+
+---
+
 ## Architecture
 
 ```mermaid
@@ -91,11 +109,9 @@ flowchart LR
 | **8. Obsidian Graph** — `Midnight Sphere`, `Classic Charcoal` & `Slate Wings` presets × `Group By` (`Project`, `Role`, `AI Client`, `Status`) with interactive spotlight & `👁` visibility legend | **KG Triples** — Entity-centric predicate graph (`ACTIVE` vs dashed `EXPIRED`) |
 
 - **5 Toggleable Edge Layers:** `Structure`, `Summary Decisions`, `Temporal KG Triples`, `Tunnels & Cross-Wing Bridges`, and automatic client-side bilingual (Arabic + English) TF-IDF **`Semantic Links`**.
-- **Streamlined Single-Row Workspace & Zero Style Conflicts:**
+  - **Streamlined Single-Row Workspace & Zero Style Conflicts:**
   - **Command Search (`/` or `Ctrl+K`):** Grouped instant dropdown (`Hybrid`, `Local`, `Semantic`) with calibrated cosine similarity percentages, keyboard navigation, and radial retrieval pulses.
-  - **Independent `🎨 Skin ▾` · `📐 Layout ▾` · `📁 Projects ▾` Menus:** `Skin` strictly controls visual aesthetics while `Layout` strictly controls spatial geometry & physics (`⊞` optionally pins the full pill strip open).
-  - **Unified `👁 View ▾` Popover & `📋 Tasks` Backlog:** Consolidates `Entities: On/Off` (`E`), `Labels: Auto/Minimal/Off/All` (`L`), `Hop: Off/1/2`, quick `Edge Layers`, and `⚡ Pulse` in one clean menu, alongside `📋 Tasks` (isolates unfinished tasks, opens the readable backlog drawer, and pairs with `📋 Copy Brief`) and `🕒 Recent` (`R` — chronological feed + pinned `📌 Project Handoffs`).
-  - **Context-Aware `⚙ Studio` (`T` / `Shift+R`), Bottom-Right Camera Dock & Bilingual `📖 Docs` (`/docs`):** `🖐 Pan` (`P`), `✋ Move` (`M` / `Alt+Drag`), `🎯 Fit` (`F`), `⏸`, and `↺` sit in a compact corner dock, while `📖 Docs` serves a zero-CDN **English + Arabic RTL** visual reference (`*-docs.html` offline).
+  - **1-Click Visibility Toggles & Live `⟳ Sync`:** Direct top-bar toggles for `Entities: On/Off` (`E`), deterministic `Open: On/Off` (`O` — yellow open-task count badges across all 7 structured layouts & all 8 skins, plus amber task leaves in `Second Brain`), contextual `Tags: Off/On` (`G` — defaults to 100% real vault data in `Second Brain` with opt-in Concept Tags & 360° halo), CSRF-protected **`⟳ Sync`** (publishes pending drawers, updates Temporal KG/tunnels & refreshes the live canvas in ~1s), `👁 View ▾` (`Labels: Auto/Minimal/Off/All` [`L`], `Hop`, `Edge Layers`), `📋 Backlog`, `🕒 Recent` (`R`), `⚙ Studio` (`T` / `Shift+R`), compact corner camera dock (`🖐 Pan`, `✋ Move`, `🎯 Fit`, `⏸`, `↺`), and built-in bilingual **`📖 Docs`** (`/docs` EN + Arabic RTL).
 
 ---
 
@@ -163,10 +179,14 @@ Copy-Item .\archive\projects.example.json .\archive\projects.json
 # 4. Populate deterministic Temporal KG triples & cross-project tunnels
 .\.venv\Scripts\python.exe .\archive\session_archive.py sync-kg
 
-# 5. Export an offline self-contained HTML snapshot (archive/graph.html)
-.\.venv\Scripts\python.exe .\archive\session_archive.py export-graph
+# 5. Run 1-click idempotent sync (publish pending drawers + Temporal KG/tunnels + rebuild reports + offline HTML)
+.\Sync-Memory.cmd
+# (Or with full store scan for specific projects:)
+.\Sync-Memory.ps1 -ScanStores -Projects core_api,web_portal
 
-# 6. Launch the live read-only Graph Explorer on http://127.0.0.1:8766
+# 6. Launch the Graph Explorer on demand (saves RAM when closed; closes cleanly with Ctrl+C / window X)
+.\Open-GraphExplorer.cmd
+# (Or directly via Python CLI:)
 .\.venv\Scripts\python.exe .\archive\session_archive.py serve-graph --host 127.0.0.1 --port 8766 --open
 ```
 
@@ -182,12 +202,13 @@ Copy-Item .\archive\projects.example.json .\archive\projects.json
 | `prepare-batches` | Exports strictly redacted JSON excerpt batches only for sessions still awaiting summaries. |
 | `apply-summaries` | Validates worker JSON outputs against `session-summary.schema.json` + turn bounds, writes summaries, and publishes. |
 | `publish` | Publishes or reconciles `summary_ready` / `publish_pending` sessions to MemPalace idempotently. |
+| `sync` | One-command idempotent sync: publishes ready drawers, updates Temporal KG/tunnels, rebuilds reports, and optionally scans client stores (`--scan-stores`) or refreshes offline HTML (`--export-graph`). |
 | `sync-kg` | Extracts canonical stack, integration, and pattern triples into MemPalace's Temporal KG and links cross-wing tunnels. |
 | `search` | Queries local SQLite metadata/summaries and optional MemPalace hybrid semantic + BM25 search (`--semantic`). |
 | `open <id>` | Resolves a `session_key`, UUID, or `drawer_id` and prints metadata, summary, and optional `--turns 1-10`. |
 | `report` | Generates `archive/INDEX.md` and `archive/reports/latest-report.{md,json}`. |
 | `export-graph` | Exports a 100% self-contained, zero-CDN offline HTML explorer + companion bilingual `*-docs.html` visual guide. |
-| `serve-graph` | Starts a read-only loopback HTTP server (`127.0.0.1:8766`) serving `/`, `/docs` (EN/AR guide), `/api/graph`, `/api/search`, and `/api/transcript`. |
+| `serve-graph` | Starts a loopback HTTP server (`127.0.0.1:8766`) serving `/`, `/docs` (EN/AR guide), `/api/graph`, `/api/search`, `/api/transcript`, and optional CSRF-protected `POST /api/sync` (`--allow-sync` / `--no-allow-sync`). |
 
 ---
 
@@ -197,7 +218,7 @@ Copy-Item .\archive\projects.example.json .\archive\projects.json
 2. **Read-Only Store Access:** Client SQLite databases are opened exclusively via `mode=ro` URIs; source `.jsonl` and `.zst` files are never mutated.
 3. **Pre-Model Redaction:** [`archive/archiver/redact.py`](archive/archiver/redact.py) strips PEM blocks, Bearer/JWT tokens, API keys (`sk-*`, `AIza*`, `ghp_*`, AWS keys), connection strings, passwords, and system XML tags before any excerpt leaves the normalizer.
 4. **Zero Raw Transcript Leaks in Static Exports:** `export-graph` embeds only structured summaries and metadata—never raw `transcript.json` turns.
-5. **Strict Loopback & Path Containment:** `serve-graph` refuses non-loopback hosts (`127.0.0.1` / `localhost` / `::1` only), rejects non-`GET` methods (`405`), and validates `transcript_ref` containment inside `archive/` before serving on-demand turns (`403` on outside paths).
+5. **Strict Loopback, CSRF Protection & Path Containment:** `serve-graph` refuses non-loopback hosts (`127.0.0.1` / `localhost` / `::1` only), keeps all read APIs `GET`-only (`POST /api/graph` returns `405`), guards opt-in `POST /api/sync` with a per-session `X-Sync-Token` + loopback `Origin` check (`403` on mismatch), and validates `transcript_ref` containment inside `archive/` before serving on-demand turns (`403` on outside paths).
 
 ---
 
@@ -207,9 +228,12 @@ Copy-Item .\archive\projects.example.json .\archive\projects.json
 multi-agent-mem/
 ├── AGENTS.md                         # Workspace memory & code-intelligence instructions
 ├── CLAUDE.md                         # Claude Code entry pointer
-├── Start-MemPalace.ps1               # Offline loopback launcher for MemPalace MCP
+├── Start-MemPalace.ps1               # Offline loopback launcher for always-on MemPalace MCP (:8765)
+├── Open-GraphExplorer.ps1 / .cmd     # On-demand Graph Explorer launcher (:8766 — 0 RAM when closed)
+├── Sync-Memory.ps1 / .cmd            # One-click idempotent sync launcher (publish + KG + reports + HTML)
+├── docs/screenshots/                 # Privacy-safe synthetic showcase screenshots
 ├── archive/
-│   ├── session_archive.py            # Main CLI entrypoint (12 subcommands)
+│   ├── session_archive.py            # Main CLI entrypoint (13 subcommands)
 │   ├── projects.example.json         # Clean template for canonical project-to-wing mapping
 │   ├── test_session_archive.py       # Self-contained end-to-end unit & HTTP security test suite
 │   ├── pilot.py / publish_pilot.py   # Reference scripts from the 25-session baseline study
@@ -222,10 +246,11 @@ multi-agent-mem/
 │       ├── mempalace_client.py       # Zero-dependency Streamable HTTP MCP client
 │       ├── pipeline.py               # Resumable import, reconciliation, search & open workflows
 │       ├── kg_sync.py                # Deterministic Temporal KG & cross-wing tunnel extractor
+│       ├── sync_ops.py               # Unified idempotent sync orchestrator (CLI + POST /api/sync)
 │       ├── graph.py                  # Truthful multi-source graph & calibrated hybrid search builder
 │       ├── graph_ui.py               # Zero-CDN 8-skin x 8-layout interactive Canvas2D explorer
 │       ├── graph_docs.py             # Zero-CDN bilingual (English + Arabic) visual guide (/docs)
-│       └── graph_server.py           # Offline HTML exporter & loopback read-only HTTP server
+│       └── graph_server.py           # Offline HTML exporter & loopback HTTP server (+ CSRF sync)
 └── memory-kit/
     ├── Setup-Memory.ps1              # Automated Windows MemPalace + EmbeddingGemma installer
     ├── Start-Memory.ps1              # Configurable offline MemPalace server launcher

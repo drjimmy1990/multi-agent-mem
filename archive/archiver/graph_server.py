@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import secrets
+import threading
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 from .graph import build_graph_payload, read_transcript_safe, search_graph
 from .graph_docs import render_docs_html
 from .graph_ui import VALID_LAYOUTS, VALID_SKINS, render_graph_html
+from .sync_ops import run_sync
 
 try:
     from .graph_showcase import render_showcase_html
@@ -91,14 +94,18 @@ def create_graph_server(
     default_layout: str = "force3d",
     palace_dir: Path | None = None,
     query_mempalace: bool = True,
+    allow_sync: bool = False,
 ) -> ThreadingHTTPServer:
-    """Create a read-only local ThreadingHTTPServer bound strictly to loopback."""
+    """Create a loopback ThreadingHTTPServer (strictly read-only unless ``allow_sync=True``)."""
     if host not in LOOPBACK_HOSTS:
         raise ValueError(f"serve-graph only binds to loopback hosts ({sorted(LOOPBACK_HOSTS)}), got: {host!r}")
     if default_skin not in VALID_SKINS:
         raise ValueError(f"Unsupported skin: {default_skin}")
     if default_layout not in VALID_LAYOUTS:
         raise ValueError(f"Unsupported layout: {default_layout}")
+
+    sync_token = secrets.token_urlsafe(24) if allow_sync else ""
+    sync_lock = threading.Lock()
 
     class GraphRequestHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -124,7 +131,51 @@ def create_graph_server(
         def _reject_write(self) -> None:
             self._send_json(HTTPStatus.METHOD_NOT_ALLOWED, {"error": "Read-only server: GET only"})
 
-        do_POST = _reject_write
+        def do_POST(self) -> None:
+            parsed = urlparse(self.path)
+            if not allow_sync or parsed.path != "/api/sync":
+                self._reject_write()
+                return
+            req_token = (self.headers.get("X-Sync-Token") or "").strip()
+            if not req_token or not secrets.compare_digest(req_token, sync_token):
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Invalid or missing X-Sync-Token"})
+                return
+            origin = (self.headers.get("Origin") or "").strip()
+            if origin:
+                orig_host = (urlparse(origin).hostname or "").lower()
+                if orig_host not in ("127.0.0.1", "localhost", "::1"):
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Cross-origin sync rejected"})
+                    return
+            if not sync_lock.acquire(blocking=False):
+                self._send_json(HTTPStatus.CONFLICT, {"error": "Sync already in progress"})
+                return
+            try:
+                content_len = int(self.headers.get("Content-Length") or "0")
+                scan_stores = False
+                if 0 < content_len <= 8192:
+                    raw_body = self.rfile.read(content_len)
+                    try:
+                        body_obj = json.loads(raw_body.decode("utf-8"))
+                        if isinstance(body_obj, dict):
+                            scan_stores = bool(body_obj.get("scan_stores", False))
+                    except Exception:
+                        pass
+                res = run_sync(
+                    config,
+                    scan_stores=scan_stores,
+                    publish=True,
+                    sync_kg=True,
+                    export_offline=False,
+                    include_pilot=include_pilot,
+                    palace_dir=palace_dir,
+                    query_mempalace=query_mempalace,
+                )
+                self._send_json(200, res)
+            except Exception as exc:  # pragma: no cover - defensive runtime guard
+                self._send_json(500, {"ok": False, "error": str(exc)})
+            finally:
+                sync_lock.release()
+
         do_PUT = _reject_write
         do_DELETE = _reject_write
         do_PATCH = _reject_write
@@ -148,6 +199,8 @@ def create_graph_server(
                     default_layout=default_layout,
                     showcase_available=render_showcase_html is not None,
                     docs_href="/docs",
+                    sync_enabled=allow_sync,
+                    sync_token=sync_token,
                 )
                 self._send_bytes(200, "text/html; charset=utf-8", html.encode("utf-8"))
                 return
@@ -230,8 +283,9 @@ def serve_graph(
     default_layout: str = "force3d",
     open_browser: bool = False,
     palace_dir: Path | None = None,
+    allow_sync: bool = True,
 ) -> int:
-    """Run the read-only local graph server until interrupted."""
+    """Run the local loopback graph server until interrupted."""
     server = create_graph_server(
         config,
         host=host,
@@ -240,12 +294,15 @@ def serve_graph(
         default_skin=default_skin,
         default_layout=default_layout,
         palace_dir=palace_dir,
+        allow_sync=allow_sync,
     )
     actual_port = server.server_address[1]
     url = f"http://{host}:{actual_port}/"
-    print(f"Memory Graph Explorer (read-only) serving at {url}", flush=True)
+    mode_lbl = "loopback + sync" if allow_sync else "read-only"
+    print(f"Memory Graph Explorer ({mode_lbl}) serving at {url}", flush=True)
     print(f"  skin={default_skin} layout={default_layout} include_pilot={include_pilot}", flush=True)
-    print("  APIs: /docs  /api/graph  /api/search?q=...  /api/transcript?key=...", flush=True)
+    apis = "/docs  /api/graph  /api/search?q=...  /api/transcript?key=..." + ("  POST /api/sync" if allow_sync else "")
+    print(f"  APIs: {apis}", flush=True)
     print("  Press Ctrl+C to stop.", flush=True)
     if open_browser:
         webbrowser.open(url)

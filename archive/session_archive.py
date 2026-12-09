@@ -31,6 +31,7 @@ from archiver.adapters import StoreRoots  # noqa: E402
 from archiver.graph_server import export_graph_html, serve_graph  # noqa: E402
 from archiver.graph_ui import VALID_LAYOUTS, VALID_SKINS  # noqa: E402
 from archiver.kg_sync import sync_knowledge_graph  # noqa: E402
+from archiver.sync_ops import run_sync  # noqa: E402
 from archiver.pipeline import (  # noqa: E402
     ArchiveConfig,
     apply_summaries,
@@ -236,6 +237,42 @@ def _print_sync_kg(res: dict) -> None:
             print(f"  ! {w}")
 
 
+def _print_sync(res: dict) -> None:
+    imp = res.get("import") or {}
+    pub = res.get("publish") or {}
+    kg = res.get("kg") or {}
+    print(
+        f"Memory Sync Complete ({res.get('duration_sec')}s) | "
+        f"MemPalace: {'ONLINE' if kg.get('mempalace_available') else 'OFFLINE'}"
+    )
+    if res.get("scan_stores"):
+        print(
+            f"  Store Scan : +{imp.get('normalized_new', 0)} new | "
+            f"{imp.get('title_only_updated', 0)} title updated | "
+            f"{imp.get('content_changed', 0)} content changed | "
+            f"{imp.get('unchanged', 0)} unchanged"
+        )
+    print(
+        f"  Publish    : +{pub.get('added', 0)} added | {pub.get('updated', 0)} updated | "
+        f"{pub.get('reconciled', 0)} reconciled | {pub.get('failed', 0)} failed"
+    )
+    print(
+        f"  Temporal KG: +{kg.get('triples_added', 0)} triples ({kg.get('triples_skipped_existing', 0)} existing) | "
+        f"+{kg.get('tunnels_added', 0)} tunnels ({kg.get('tunnels_skipped_existing', 0)} existing)"
+    )
+    print(
+        f"  Archive    : {res.get('indexed_sessions', 0)}/{res.get('total_sessions', 0)} indexed"
+        + (f" | {res.get('awaiting_summary')} awaiting summary" if res.get("awaiting_summary") else "")
+    )
+    if res.get("export"):
+        ex = res["export"]
+        print(f"  Offline UI : {ex['output']} ({ex['nodes']} nodes, {ex['edges']} edges)")
+    if res.get("warnings"):
+        print("\nWarnings:")
+        for w in res["warnings"]:
+            print(f"  ! {w}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Repeatable local session archive CLI backed by SQLite + MemPalace.")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -321,6 +358,19 @@ def main(argv: list[str] | None = None) -> int:
     p_srv.add_argument("--default-skin", choices=list(VALID_SKINS), default="nebula", help="Initial visual skin (default: nebula)")
     p_srv.add_argument("--default-layout", choices=list(VALID_LAYOUTS), default="force3d", help="Initial layout (default: force3d)")
     p_srv.add_argument("--open", action=argparse.BooleanOptionalAction, default=False, help="Open the explorer in the default browser (--open / --no-open)")
+    p_srv.add_argument("--allow-sync", action=argparse.BooleanOptionalAction, default=True, help="Enable CSRF-protected POST /api/sync button in live UI (--allow-sync / --no-allow-sync)")
+
+    p_sync = sub.add_parser("sync", help="Run idempotent sync: publish ready drawers, sync Temporal KG/tunnels, rebuild reports & optional store scan/offline export")
+    _add_common_flags(p_sync)
+    p_sync.add_argument("--source", nargs="+", choices=list(ALL_SOURCES), help="Filter store scan/publish to specific sources")
+    p_sync.add_argument("--project", nargs="+", help="Filter sync to specific project(s) / wing(s)")
+    p_sync.add_argument("--all-mapped", action="store_true", help="When --scan-stores is enabled, scan all mapped projects in projects.json")
+    p_sync.add_argument("--scan-stores", action="store_true", help="Also scan Antigravity/Codex/Claude stores to normalize new or updated sessions")
+    p_sync.add_argument("--limit", type=int, help="Max sessions to normalize when --scan-stores is set")
+    p_sync.add_argument("--per-project", type=int, help="Max sessions per project when --scan-stores is set")
+    p_sync.add_argument("--export-graph", action="store_true", help="Also refresh offline archive/graph.html + graph-docs.html")
+    p_sync.add_argument("--include-pilot", action="store_true", help="Include archive_pilot wing when exporting offline graph")
+    p_sync.add_argument("--palace-dir", help="Override MemPalace directory (default: <workspace>/palace)")
 
     p_kg = sub.add_parser("sync-kg", help="Synchronize canonical tech/platform/decision triples and cross-wing tunnels into MemPalace KG")
     _add_common_flags(p_kg)
@@ -483,7 +533,29 @@ def main(argv: list[str] | None = None) -> int:
             default_skin=args.default_skin,
             default_layout=args.default_layout,
             open_browser=args.open,
+            allow_sync=args.allow_sync,
         )
+
+    if args.cmd == "sync":
+        res = run_sync(
+            config,
+            projects=args.project,
+            all_mapped=args.all_mapped,
+            sources=args.source,
+            scan_stores=args.scan_stores,
+            limit=args.limit,
+            per_project=args.per_project,
+            publish=True,
+            sync_kg=True,
+            export_offline=args.export_graph,
+            include_pilot=args.include_pilot,
+            palace_dir=Path(args.palace_dir).resolve() if args.palace_dir else None,
+        )
+        if args.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            _print_sync(res)
+        return 0 if (res.get("publish") or {}).get("failed", 0) == 0 else 2
 
     if args.cmd == "sync-kg":
         res = sync_knowledge_graph(
