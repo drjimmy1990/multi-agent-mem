@@ -4501,19 +4501,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         ctx.globalCompositeOperation = 'lighter';
         const glowScale = Math.max(0.28, 0.35 + tuneState.glow * 0.65);
         const glowR = r * (2.5 + act * 1.5 + (isHov || isSel ? 0.9 : 0)) * glowScale;
-        if (visNodes.length > 160 && zoom < 0.68 && n.kind !== 'wing' && !isHov && !isSel && act < 0.1) {
-          ctx.fillStyle = col;
-          ctx.globalAlpha = Math.min(1, alpha * 0.24 * tuneState.glow);
-          ctx.beginPath(); ctx.arc(n.px, n.py, glowR * 0.78, 0, Math.PI * 2); ctx.fill();
-        } else {
-          ctx.globalAlpha = Math.min(1, alpha * Math.min(1.35, 0.45 + tuneState.glow * 0.55));
-          const gg = ctx.createRadialGradient(n.px, n.py, 0.5, n.px, n.py, glowR);
-          gg.addColorStop(0, '#ffffff');
-          gg.addColorStop(0.28, col);
-          gg.addColorStop(1, 'transparent');
-          ctx.fillStyle = gg;
-          ctx.beginPath(); ctx.arc(n.px, n.py, glowR, 0, Math.PI * 2); ctx.fill();
-        }
+        ctx.globalAlpha = Math.min(1, alpha * Math.min(1.35, 0.45 + tuneState.glow * 0.55));
+        const gg = ctx.createRadialGradient(n.px, n.py, 0.5, n.px, n.py, glowR);
+        gg.addColorStop(0, '#ffffff');
+        gg.addColorStop(0.28, col);
+        gg.addColorStop(1, 'transparent');
+        ctx.fillStyle = gg;
+        ctx.beginPath(); ctx.arc(n.px, n.py, glowR, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
 
         if (n.kind === 'entity' || (layout === 'kg' && n.kind === 'decision')) {
