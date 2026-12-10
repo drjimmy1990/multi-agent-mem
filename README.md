@@ -245,7 +245,11 @@ multi-agent-mem/
 │       ├── kg_sync.py                # Deterministic Temporal KG & cross-wing tunnel extractor
 │       ├── sync_ops.py               # Unified idempotent sync orchestrator (CLI + POST /api/sync)
 │       ├── graph.py                  # Truthful multi-source graph & calibrated hybrid search builder
-│       ├── graph_ui.py               # Zero-CDN 8-skin x 8-layout interactive Canvas2D explorer
+│       ├── graph_ui.py               # Explorer page shell & renderer (inlines static/ into one zero-CDN page)
+│       ├── static/
+│       │   ├── explorer.js           # Explorer UI code: 8 skins x 8 layouts, Canvas2D (edit the UI here)
+│       │   └── explorer.css          # Explorer styles
+│       ├── graph_orbit.py            # Memory Orbit view (/orbit), self-contained module
 │       ├── graph_docs.py             # Zero-CDN bilingual (English + Arabic) visual guide (/docs)
 │       └── graph_server.py           # Offline HTML exporter & loopback HTTP server (+ CSRF sync)
 └── memory-kit/
