@@ -1340,13 +1340,13 @@ class TestSessionArchive(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
 
-        def _raw(method: str, path: str, headers: dict[str, str]) -> tuple[int, bytes]:
+        def _raw(method: str, path: str, headers: dict[str, str], body: bytes = b"") -> tuple[int, bytes]:
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
             try:
                 conn.putrequest(method, path, skip_host="Host" in headers, skip_accept_encoding=True)
                 for k, v in headers.items():
                     conn.putheader(k, v)
-                conn.endheaders()
+                conn.endheaders(body or None)
                 resp = conn.getresponse()
                 return resp.status, resp.read()
             finally:
@@ -1357,9 +1357,14 @@ class TestSessionArchive(unittest.TestCase):
             for path in ("/", "/api/graph", "/orbit", "/api/sync/status"):
                 status, _ = _raw("GET", path, {"Host": f"evil.example:{port}"})
                 self.assertEqual(status, 403, path)
-            for host in (f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"):
+            for host in (f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}", f"LOCALHOST:{port}", "127.0.0.1"):
                 status, _ = _raw("GET", "/api/graph", {"Host": host})
                 self.assertEqual(status, 200, host)
+            # Malformed Host headers that merely contain a loopback name are refused too
+            for host in ("[::1]junk", "localhost:abc", "127.0.0.1:", "::1", f"127.0.0.1:{port}:1",
+                         "localhost.evil.example", "[::1", "127.0.0.1 evil.example"):
+                status, _ = _raw("GET", "/api/graph", {"Host": host})
+                self.assertEqual(status, 403, host)
 
             status, body = _raw("GET", "/", {"Host": f"127.0.0.1:{port}"})
             self.assertEqual(status, 200)
@@ -1373,10 +1378,21 @@ class TestSessionArchive(unittest.TestCase):
                 json.loads(blob)
             self.assertIn('id="btn-orbit"', page)
 
-            # A malformed Content-Length is rejected BEFORE the sync lock is taken: no 409 lock-out afterwards
+            # A malformed request is rejected BEFORE the sync lock is taken: no 409 lock-out afterwards.
+            # An oversized body is refused (413), never silently ignored in favour of default settings.
+            post_h = {"Host": f"127.0.0.1:{port}", "X-Sync-Token": token}
             for _ in range(2):
-                status, _ = _raw("POST", "/api/sync", {"Host": f"127.0.0.1:{port}", "X-Sync-Token": token, "Content-Length": "abc"})
-                self.assertEqual(status, 400)
+                for cl, body, want in (
+                    ("abc", b"", 400),
+                    ("-5", b"", 400),
+                    ("9000", b"", 413),
+                    ("8", b"not json", 400),
+                    ("3", b"[1]", 400),
+                    ("4", b"\xff\xfe{}", 400),
+                    ("1200", b"[" * 1200, 400),
+                ):
+                    status, _ = _raw("POST", "/api/sync", {**post_h, "Content-Length": cl}, body)
+                    self.assertEqual(status, want, (cl, body[:12]))
             status, body = _raw("GET", "/api/sync/status", {"Host": f"127.0.0.1:{port}"})
             self.assertEqual(status, 200)
             self.assertFalse(json.loads(body)["running"])

@@ -32,6 +32,9 @@ from .pipeline import ArchiveConfig
 from .utils import write_text_atomic
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+# A Host header is "name[:port]" or "[ipv6][:port]" and nothing else (RFC 9110 section 7.2).
+_HOST_HEADER_RE = re.compile(r"^(?:\[(?P<v6>[0-9a-f:.]+)\]|(?P<name>[^\[\]:]+))(?::(?P<port>[0-9]{1,5}))?$")
+MAX_SYNC_BODY_BYTES = 8192
 
 
 def export_graph_html(
@@ -139,7 +142,7 @@ def create_graph_server(
             return None
         try:
             n = int(val)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):  # OverflowError: JSON "Infinity"
             return None
         return max(lo, min(hi, n))
 
@@ -185,13 +188,10 @@ def create_graph_server(
             raw = (self.headers.get("Host") or "").strip().lower()
             if not raw:
                 return True  # HTTP/1.0 clients without Host cannot come from a rebinding browser page
-            if raw.startswith("["):
-                hostname = raw[1 : raw.find("]")] if "]" in raw else raw
-            elif raw.count(":") == 1:
-                hostname = raw.rsplit(":", 1)[0]
-            else:
-                hostname = raw
-            return hostname in LOOPBACK_HOSTS
+            m = _HOST_HEADER_RE.match(raw)
+            if m is None:
+                return False  # e.g. "[::1]junk", "localhost:abc", "127.0.0.1:" or a bare "::1"
+            return (m.group("v6") or m.group("name")) in LOOPBACK_HOSTS
 
         def _reject_host(self) -> None:
             self._send_json(HTTPStatus.FORBIDDEN, {"error": "Host not allowed: Memory Graph Explorer only answers loopback hosts"})
@@ -218,7 +218,14 @@ def create_graph_server(
             try:
                 content_len = int(self.headers.get("Content-Length") or "0")
             except ValueError:
+                content_len = -1
+            if content_len < 0:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length"})
+                return
+            if content_len > MAX_SYNC_BODY_BYTES:
+                # Never run a sync with settings the client did not send: refuse instead of ignoring the body.
+                self.close_connection = True
+                self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": f"Sync request body over {MAX_SYNC_BODY_BYTES} bytes"})
                 return
             scan_stores = False
             per_project: int | None = None
@@ -229,26 +236,28 @@ def create_graph_server(
             max_summarize = 5
             async_job = False
             retry_failed = False
-            if 0 < content_len <= 8192:
+            if content_len > 0:
                 raw_body = self.rfile.read(content_len)
                 try:
                     body_obj = json.loads(raw_body.decode("utf-8"))
-                    if isinstance(body_obj, dict):
-                        scan_stores = bool(body_obj.get("scan_stores", False))
-                        per_project = _safe_opt_int(body_obj.get("per_project"), 1, 50)
-                        limit = _safe_opt_int(body_obj.get("limit"), 1, 100)
-                        raw_sum = str(body_obj.get("summarizer") or "none").strip().lower()
-                        if raw_sum in VALID_SYNC_SUMMARIZERS:
-                            summarizer = raw_sum
-                        agy_model = _safe_model(body_obj.get("agy_model"), DEFAULT_AGY_MODEL)
-                        gemini_model = _safe_model(body_obj.get("gemini_model"), DEFAULT_GEMINI_API_MODEL)
-                        ms = _safe_opt_int(body_obj.get("max_summarize"), 1, 25)
-                        if ms is not None:
-                            max_summarize = ms
-                        async_job = bool(body_obj.get("async_job", False))
-                        retry_failed = bool(body_obj.get("retry_failed", False))
-                except Exception:
-                    pass
+                except (UnicodeDecodeError, ValueError, RecursionError):
+                    body_obj = None
+                if not isinstance(body_obj, dict):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Sync request body must be a JSON object"})
+                    return
+                scan_stores = bool(body_obj.get("scan_stores", False))
+                per_project = _safe_opt_int(body_obj.get("per_project"), 1, 50)
+                limit = _safe_opt_int(body_obj.get("limit"), 1, 100)
+                raw_sum = str(body_obj.get("summarizer") or "none").strip().lower()
+                if raw_sum in VALID_SYNC_SUMMARIZERS:
+                    summarizer = raw_sum
+                agy_model = _safe_model(body_obj.get("agy_model"), DEFAULT_AGY_MODEL)
+                gemini_model = _safe_model(body_obj.get("gemini_model"), DEFAULT_GEMINI_API_MODEL)
+                ms = _safe_opt_int(body_obj.get("max_summarize"), 1, 25)
+                if ms is not None:
+                    max_summarize = ms
+                async_job = bool(body_obj.get("async_job", False))
+                retry_failed = bool(body_obj.get("retry_failed", False))
 
             if not sync_lock.acquire(blocking=False):
                 self._send_json(HTTPStatus.CONFLICT, {"error": "Sync already in progress", "status": _snapshot_sync_state()})
