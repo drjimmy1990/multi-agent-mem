@@ -1119,7 +1119,7 @@ class TestSessionArchive(unittest.TestCase):
                 "source_turns": ["1"],
             }
 
-        # 1. Priority 1: agy (gemini-4-hydrogen-low) succeeds -> Gemini API must NOT be called
+        # 1. Priority 1: agy (gemini-4-hydrogen-medium) succeeds -> Gemini API must NOT be called
         with patch("archiver.summarizer._agy_print_json", return_value=_fake_summary_dict(k1, "agy-hydrogen")) as m_agy, \
              patch("archiver.summarizer._gemini_api_chat_json") as m_gem:
             res1 = run_sync(
@@ -1127,8 +1127,6 @@ class TestSessionArchive(unittest.TestCase):
                 projects=[self.TEST_WING],
                 scan_stores=False,
                 summarizer="auto",
-                agy_model="gemini-4-hydrogen-low",
-                gemini_model="gemini-2.5-flash",
                 max_summarize=1,
                 publish=False,
                 sync_kg=False,
@@ -1146,9 +1144,9 @@ class TestSessionArchive(unittest.TestCase):
         assert r1 is not None
         self.assertEqual(r1["status"], "summary_ready")
         self.assertEqual(r1["summarizer_mode"], "agy")
-        self.assertEqual(r1["summarizer_model"], "gemini-4-hydrogen-low")
+        self.assertEqual(r1["summarizer_model"], "gemini-4-hydrogen-medium")
 
-        # 2. Priority 2 fallback: agy raises error -> auto seamlessly falls back to Gemini API
+        # 2. Priority 2 fallback: agy raises error -> auto seamlessly falls back to Gemini API (gemini-flash-lite-latest)
         with patch("archiver.summarizer._agy_print_json", side_effect=RuntimeError("agy quota exceeded")) as m_agy2, \
              patch("archiver.summarizer._gemini_api_chat_json", return_value=_fake_summary_dict(k2, "gemini-fallback")) as m_gem2:
             res2 = run_sync(
@@ -1156,8 +1154,6 @@ class TestSessionArchive(unittest.TestCase):
                 projects=[self.TEST_WING],
                 scan_stores=False,
                 summarizer="auto",
-                agy_model="gemini-4-hydrogen-low",
-                gemini_model="gemini-2.5-flash",
                 max_summarize=1,
                 gemini_api_key="test-key-only",
                 publish=False,
@@ -1177,7 +1173,7 @@ class TestSessionArchive(unittest.TestCase):
         assert r2 is not None
         self.assertEqual(r2["status"], "summary_ready")
         self.assertEqual(r2["summarizer_mode"], "gemini-api")
-        self.assertEqual(r2["summarizer_model"], "gemini-2.5-flash")
+        self.assertEqual(r2["summarizer_model"], "gemini-flash-lite-latest")
 
         # 3. Strict agy-only mode: agy fails -> does NOT call Gemini API and marks failed cleanly
         with patch("archiver.summarizer._agy_print_json", side_effect=RuntimeError("agy offline")) as m_agy3, \
@@ -1187,7 +1183,6 @@ class TestSessionArchive(unittest.TestCase):
                 projects=[self.TEST_WING],
                 scan_stores=False,
                 summarizer="agy",
-                agy_model="gemini-4-hydrogen-low",
                 max_summarize=1,
                 publish=False,
                 sync_kg=False,

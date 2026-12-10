@@ -1170,15 +1170,15 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       <select id="sync-engine" class="tune-select" title="Choose how new or pending sessions are summarized when clicking Sync">
         <option value="auto">Auto: agy (Hydrogen) → Gemini API</option>
         <option value="agy">Antigravity CLI Only (agy Hydrogen)</option>
-        <option value="gemini-api">Gemini API Only (gemini-2.5-flash)</option>
+        <option value="gemini-api">Gemini API Only (Flash-Lite Latest)</option>
         <option value="none">Fast Publish &amp; KG Only (No LLM)</option>
       </select>
     </div>
     <div id="sync-agy-model-row" class="tune-row">
       <div class="tune-row-head"><span>Antigravity Hydrogen Model</span></div>
       <select id="sync-agy-model" class="tune-select" title="Hydrogen effort level for agy CLI">
+        <option value="gemini-4-hydrogen-medium">gemini-4-hydrogen-medium (Default)</option>
         <option value="gemini-4-hydrogen-low">gemini-4-hydrogen-low (Fastest)</option>
-        <option value="gemini-4-hydrogen-medium">gemini-4-hydrogen-medium (Balanced)</option>
         <option value="gemini-4-hydrogen-high">gemini-4-hydrogen-high (Deep)</option>
       </select>
     </div>
@@ -1520,9 +1520,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   const VALID_OBS_GROUPBY = new Set(['role', 'project', 'source', 'status']);
   const tuneState = { ...DEFAULT_TUNE };
   const DEFAULT_SYNC_PREFS = Object.freeze({
+    syncPrefsVersion: 2,
     summarizer: 'auto',
-    agyModel: 'gemini-4-hydrogen-low',
-    geminiModel: 'gemini-2.5-flash',
+    agyModel: 'gemini-4-hydrogen-medium',
+    geminiModel: 'gemini-flash-lite-latest',
     scanStores: true,
     perProject: 2,
     maxSummarize: 5,
@@ -7206,8 +7207,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
       if (saved.syncPrefs && typeof saved.syncPrefs === 'object') {
         const sp = saved.syncPrefs;
+        const spV2 = Number(sp.syncPrefsVersion || 0) >= 2;
         if (typeof sp.summarizer === 'string' && VALID_SYNC_ENGINES.has(sp.summarizer)) syncPrefs.summarizer = sp.summarizer;
-        if (typeof sp.agyModel === 'string' && VALID_AGY_MODELS.has(sp.agyModel)) syncPrefs.agyModel = sp.agyModel;
+        if (spV2 && typeof sp.agyModel === 'string' && VALID_AGY_MODELS.has(sp.agyModel)) syncPrefs.agyModel = sp.agyModel;
         if (typeof sp.scanStores === 'boolean') syncPrefs.scanStores = sp.scanStores;
         if (Number.isFinite(Number(sp.maxSummarize))) syncPrefs.maxSummarize = Math.max(1, Math.min(20, Number(sp.maxSummarize)));
       }
@@ -8634,7 +8636,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         ? `Auto-summarize via agy (${syncPrefs.agyModel}) with Gemini API fallback`
         : (syncPrefs.summarizer === 'agy'
           ? `Summarize via agy (${syncPrefs.agyModel})`
-          : (syncPrefs.summarizer === 'gemini-api' ? 'Summarize via Gemini API (gemini-2.5-flash)' : 'Fast publish + Temporal KG only'));
+          : (syncPrefs.summarizer === 'gemini-api' ? 'Summarize via Gemini API (gemini-flash-lite-latest)' : 'Fast publish + Temporal KG only'));
       btnSync.title = `Sync memory (${modeDesc}) — customize engine in ⚙ Studio`;
     }
   }

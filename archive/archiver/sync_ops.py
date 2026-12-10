@@ -325,7 +325,7 @@ def run_sync(
         "tunnels_skipped_existing": 0,
         "skipped": False,
     }
-    if sync_kg:
+    if sync_kg and query_mempalace:
         _emit_stage("kg", "Syncing Temporal KG triples & cross-wing tunnels…")
         try:
             kg_res = sync_knowledge_graph(

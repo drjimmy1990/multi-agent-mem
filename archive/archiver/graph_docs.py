@@ -1703,11 +1703,11 @@ _DOCS_TEMPLATE = r"""<!DOCTYPE html>
         <div class="cmd-card-top">
           <h4 class="i18n-en">2. Auto-Sync + Summarize (Priority: <code>agy</code> Hydrogen → Gemini API)</h4>
           <h4 class="i18n-ar">٢. المزامنة والتلخيص التلقائي (أولوية <code>agy</code> Hydrogen ثم Gemini API)</h4>
-          <button type="button" class="copy-btn" data-copy=".\Sync-Memory.cmd&#10;# Or via CLI:&#10;.\.venv\Scripts\python.exe .\archive\session_archive.py sync --scan-stores --per-project 3 --summarizer auto --agy-model gemini-4-hydrogen-low --export-graph">Copy</button>
+          <button type="button" class="copy-btn" data-copy=".\Sync-Memory.cmd&#10;# Or via CLI:&#10;.\.venv\Scripts\python.exe .\archive\session_archive.py sync --scan-stores --per-project 3 --summarizer auto --agy-model gemini-4-hydrogen-medium --gemini-model gemini-flash-lite-latest --export-graph">Copy</button>
         </div>
         <pre class="cmd-pre">.\Sync-Memory.cmd
 # Or via CLI:
-.\.venv\Scripts\python.exe .\archive\session_archive.py sync --scan-stores --per-project 3 --summarizer auto --agy-model gemini-4-hydrogen-low --export-graph</pre>
+.\.venv\Scripts\python.exe .\archive\session_archive.py sync --scan-stores --per-project 3 --summarizer auto --agy-model gemini-4-hydrogen-medium --gemini-model gemini-flash-lite-latest --export-graph</pre>
       </div>
 
       <div class="cmd-card">

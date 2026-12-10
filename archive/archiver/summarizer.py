@@ -17,8 +17,8 @@ from jsonschema import validate
 from .redact import build_redacted_excerpts, chunk_turns_for_long_session, redact_searchable_output
 from .utils import write_json_atomic
 
-DEFAULT_AGY_MODEL = "gemini-4-hydrogen-low"
-DEFAULT_GEMINI_API_MODEL = "gemini-2.5-flash"
+DEFAULT_AGY_MODEL = "gemini-4-hydrogen-medium"
+DEFAULT_GEMINI_API_MODEL = "gemini-flash-lite-latest"
 VALID_AGY_HYDROGEN_MODELS = (
     "gemini-4-hydrogen-low",
     "gemini-4-hydrogen-medium",
