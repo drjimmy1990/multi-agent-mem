@@ -1385,7 +1385,7 @@ class TestSessionArchive(unittest.TestCase):
                 for cl, body, want in (
                     ("abc", b"", 400),
                     ("-5", b"", 400),
-                    ("9000", b"", 413),
+                    ("9000", b"x" * 9000, 413),
                     ("8", b"not json", 400),
                     ("3", b"[1]", 400),
                     ("4", b"\xff\xfe{}", 400),
@@ -1393,6 +1393,9 @@ class TestSessionArchive(unittest.TestCase):
                 ):
                     status, _ = _raw("POST", "/api/sync", {**post_h, "Content-Length": cl}, body)
                     self.assertEqual(status, want, (cl, body[:12]))
+                # A chunked body has no Content-Length: refused (411), never run on default settings
+                status, _ = _raw("POST", "/api/sync", {**post_h, "Transfer-Encoding": "chunked"}, b"2\r\n{}\r\n0\r\n\r\n")
+                self.assertEqual(status, 411)
             status, body = _raw("GET", "/api/sync/status", {"Host": f"127.0.0.1:{port}"})
             self.assertEqual(status, 200)
             self.assertFalse(json.loads(body)["running"])
@@ -1519,6 +1522,23 @@ class TestSessionArchive(unittest.TestCase):
                 {"s": "entity:python", "t": "entity:arabic", "r": "mentions_entity"},
             ],
         )
+
+        # The graph cuts an entity's label to 40 characters; the full name is in "title". A long
+        # project name must still fold, and so must an Arabic name that differs only in alef form,
+        # teh marbuta or tatweel (the Explorer's search treats those as the same word).
+        long_name = "a_project_with_a_really_long_folder_name_2026"
+        ar_wing = "\u0627\u062f\u0627\u0631\u0629_\u0627\u0644\u0645\u0647\u0627\u0645"      # ادارة_المهام
+        ar_entity = "\u0625\u062f\u0627\u0631\u0629 \u0627\u0644\u0645\u0640\u0647\u0627\u0645"  # إدارة المـهام
+        out2 = build_orbit_payload({
+            "nodes": [
+                {"id": f"wing:{long_name}", "kind": "wing", "label": long_name, "wing": long_name},
+                {"id": "entity:long", "kind": "entity", "label": long_name[:39] + "\u2026", "title": long_name, "wing": long_name},
+                {"id": f"wing:{ar_wing}", "kind": "wing", "label": ar_wing, "wing": ar_wing},
+                {"id": "entity:ar", "kind": "entity", "label": ar_entity, "title": ar_entity, "wing": ar_wing},
+            ],
+            "edges": [],
+        })
+        self.assertEqual([n["id"] for n in out2["nodes"]], [f"wing:{long_name}", f"wing:{ar_wing}"])
 
 
 if __name__ == "__main__":

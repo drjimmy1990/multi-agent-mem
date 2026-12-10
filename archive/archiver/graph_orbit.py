@@ -27,7 +27,11 @@ _JS_MARKER = "/*__ORBIT_JS__*/\n"
 
 def _name_key(text: Any) -> str:
     """Compare names loosely: case, spaces, ``_`` and ``-`` are ignored ("Latest-Nzamy" == "latest_nzamy")."""
-    return re.sub(r"[\W_]+", "", str(text or "").casefold())
+    s = str(text or "").casefold()
+    s = re.sub("[\u064b-\u065f\u0670\u0640]", "", s)        # Arabic diacritics and tatweel
+    s = re.sub("[\u0622\u0623\u0625\u0671]", "\u0627", s)  # alef forms -> bare alef
+    s = s.replace("\u0629", "\u0647")                           # teh marbuta -> heh
+    return re.sub(r"[\W_]+", "", s)
 
 
 def build_orbit_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -51,7 +55,8 @@ def build_orbit_payload(payload: dict[str, Any]) -> dict[str, Any]:
         if kind not in _ORBIT_KINDS or not n.get("id"):
             continue
         if kind == "entity":
-            same_name_wing = wing_by_key.get(_name_key(n.get("label")))
+            # title is the full name; label is cut to 40 characters, so a long name would never match
+            same_name_wing = wing_by_key.get(_name_key(n.get("title") or n.get("label")))
             if same_name_wing:
                 folded[n["id"]] = same_name_wing
                 continue

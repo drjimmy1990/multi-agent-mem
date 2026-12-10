@@ -303,13 +303,16 @@ fg.addEventListener('pointermove', e => {
   if (drag.total > 4) { fg.classList.add('is-drag'); spinV = dx * 0.0035 / cam.z; spin += spinV; }
 });
 // The first click of a double-click already focuses and zooms, so the node has moved by the second
-// click: remember what the first click hit and let the double-click open that.
-let firstClick = { node: null, at: -1e9 };
+// click: remember what the first click of the pair hit and let the double-click open that. A press
+// counts as the second of a pair when it lands near the previous one, soon after it (like the OS).
+let firstClick = { node: null }, lastPress = { x: -1e9, y: -1e9, at: -1e9 };
 fg.addEventListener('pointerup', e => {
   const wasClick = drag.total <= 4; drag.active = false; fg.classList.remove('is-drag');
-  if (!wasClick) return;
+  const pairsWithLast = e.timeStamp - lastPress.at < 900 && Math.abs(e.clientX - lastPress.x) <= 6 && Math.abs(e.clientY - lastPress.y) <= 6;
+  lastPress = { x: e.clientX, y: e.clientY, at: e.timeStamp };
+  if (!wasClick) { firstClick = { node: null }; return; }   // a drag never starts or completes a double-click
   const h = pick(e.clientX, e.clientY);
-  if (e.timeStamp - firstClick.at > 500) firstClick = { node: h ? h.node : null, at: e.timeStamp };
+  if (!pairsWithLast) firstClick = { node: h ? h.node : null };
   if (h && h.node !== BRAIN_NODE) { focus = h.sat || h.kid || h.body; cam.tz = Math.max(cam.tz, 1.9); }
   else if (focus || cam.tz !== 1) actions.reset();
 });
@@ -320,8 +323,9 @@ fg.addEventListener('pointercancel', endDrag);
 fg.addEventListener('lostpointercapture', endDrag);
 fg.addEventListener('pointerleave', () => { mouse.inside = false; });
 // Double-click a node to open it in the Graph Explorer, which selects it from #node=<id>.
-fg.addEventListener('dblclick', e => {
-  const node = e.timeStamp - firstClick.at < 800 ? firstClick.node : (pick(e.clientX, e.clientY) || {}).node;
+fg.addEventListener('dblclick', () => {
+  if (drag.total > 4) return;   // the second press was a drag (spin), not a click
+  const node = firstClick.node;
   if (!node || node === BRAIN_NODE || !BOOT.explorerHref) return;
   const url = new URL(BOOT.explorerHref, location.href);
   url.hash = 'node=' + encodeURIComponent(node.id);

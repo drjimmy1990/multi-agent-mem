@@ -5980,7 +5980,7 @@
       }
       // Reveal the target even when a filter hides its kind, client or status (for example concepts
       // hidden with E, then double-clicked in Orbit); otherwise the inspector opens on an invisible node.
-      if (!filterState.kinds.has(target.kind)) {
+      if ((!target._atomicLeaf || isAtomicAllowed()) && !filterState.kinds.has(target.kind)) {
         filterState.kinds.add(target.kind);
         syncEntitiesBtn();
         syncTasksBtn();

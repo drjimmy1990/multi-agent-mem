@@ -135,6 +135,26 @@ def create_graph_server(
                 return False  # e.g. "[::1]junk", "localhost:abc", "127.0.0.1:" or a bare "::1"
             return (m.group("v6") or m.group("name")) in LOOPBACK_HOSTS
 
+        def _discard_request_body(self, content_len: int | None) -> None:
+            """Read and drop a body we are refusing, so closing the socket does not reset the connection
+            before the client has read our error (the OS sends a reset when unread data is left behind).
+            Bounded: at most 1 MiB and 0.5 s of waiting. ``None`` means a chunked body: read to its end."""
+            budget = 1 << 20
+            tail = b""
+            try:
+                self.connection.settimeout(0.5)
+                left = budget if content_len is None else min(content_len, budget)
+                while left > 0:
+                    got = self.rfile.read1(min(left, 65536))
+                    if not got:
+                        break
+                    left -= len(got)
+                    tail = (tail + got)[-7:]
+                    if content_len is None and (tail.endswith(b"\r\n0\r\n\r\n") or tail == b"0\r\n\r\n"):
+                        break
+            except (OSError, ValueError):
+                pass
+
         def _reject_host(self) -> None:
             self._send_json(HTTPStatus.FORBIDDEN, {"error": "Host not allowed: Memory Graph Explorer only answers loopback hosts"})
 
@@ -157,6 +177,12 @@ def create_graph_server(
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Cross-origin sync rejected"})
                     return
             # Parse the request fully BEFORE taking the sync lock, so a malformed request can never leave it held.
+            if self.headers.get("Transfer-Encoding"):
+                # A chunked body has no Content-Length and would be skipped, running a sync on defaults.
+                self._discard_request_body(None)
+                self.close_connection = True
+                self._send_json(HTTPStatus.LENGTH_REQUIRED, {"error": "Send the sync settings with a Content-Length"})
+                return
             try:
                 content_len = int(self.headers.get("Content-Length") or "0")
             except ValueError:
@@ -166,6 +192,7 @@ def create_graph_server(
                 return
             if content_len > MAX_SYNC_BODY_BYTES:
                 # Never run a sync with settings the client did not send: refuse instead of ignoring the body.
+                self._discard_request_body(content_len)
                 self.close_connection = True
                 self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": f"Sync request body over {MAX_SYNC_BODY_BYTES} bytes"})
                 return
