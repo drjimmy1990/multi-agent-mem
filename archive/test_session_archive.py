@@ -8,10 +8,16 @@ Covers:
 5. Title-only mutation (updates same drawer WITHOUT re-summarizing) vs message append (re-summarizes & updates SAME drawer).
 6. Mid-batch interrupt & resume (including crash during publish_pending AFTER remote add_drawer -> reconciles by session_key with zero duplicate drawers).
 7. Local SQLite search & open by ID + MemPalace cleanup after test.
+
+By default the suite talks to an in-memory MemPalace stand-in (``_FakeMemPalace``), so it is fast and
+does not depend on the shared daemon. Set ``MEMPALACE_LIVE_TESTS=1`` to run it against the live server
+on 127.0.0.1:8765 instead (it only touches the throwaway wing ``test_archive_verify_isolated``).
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -20,6 +26,7 @@ import tempfile
 import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import quote
@@ -52,6 +59,121 @@ from archiver.redact import redact_text  # noqa: E402
 
 class SimulatedInterrupt(BaseException):
     """Simulates Ctrl+C / process crash interrupting a batch cleanly."""
+
+
+class _FakeMemPalace:
+    """In-memory MemPalace MCP server for the tests.
+
+    It answers the same JSON-RPC ``tools/call`` requests over HTTP as the real server, so the real
+    ``MemPalaceClient`` code is exercised end to end. Response shapes copy the live server
+    (recorded 2026-12-10): ids are ``drawer_<wing>_<room>_<24 hex>`` derived from the content, adding
+    identical content again answers ``reason: already_exists`` with the same id, list previews are the
+    first 200 characters plus ``...``, and a missing drawer answers ``Drawer not found``.
+    """
+
+    PREVIEW_CHARS = 200
+
+    def __init__(self) -> None:
+        self.drawers: dict[str, dict] = {}
+        self._lock = threading.Lock()
+        fake = self
+
+        class _Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_args) -> None:  # keep test output quiet
+                pass
+
+            def do_POST(self) -> None:
+                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                params = req.get("params") or {}
+                data = fake.call(str(params.get("name") or ""), dict(params.get("arguments") or {}))
+                body = json.dumps(
+                    {"jsonrpc": "2.0", "id": req.get("id"),
+                     "result": {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}]}},
+                    ensure_ascii=False,
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self._server.server_address[1]}/mcp"
+
+    def close(self) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+
+    def call(self, name: str, args: dict) -> dict:
+        handler = getattr(self, "_" + name.removeprefix("mempalace_"), None)
+        if handler is None:
+            return {"success": False, "error": f"Unknown tool: {name}"}
+        with self._lock:
+            return handler(**args)
+
+    @staticmethod
+    def _not_found(drawer_id: str) -> dict:
+        return {"success": False, "error": f"Drawer not found: {drawer_id}"}
+
+    def _view(self, drawer_id: str) -> dict:
+        d = self.drawers[drawer_id]
+        return {"drawer_id": drawer_id, "wing": d["wing"], "room": d["room"], "metadata": dict(d["metadata"])}
+
+    def _status(self) -> dict:
+        return {"total_drawers": len(self.drawers)}
+
+    def _add_drawer(self, wing: str, room: str, content: str, added_by: str = "mcp", source_file: str = "") -> dict:
+        digest = hashlib.sha256(f"{wing}\n{room}\n{content}".encode("utf-8")).hexdigest()[:24]
+        drawer_id = f"drawer_{wing}_{room}_{digest}"
+        if drawer_id in self.drawers:
+            return {"success": True, "reason": "already_exists", "drawer_id": drawer_id}
+        meta = {"added_by": added_by, "source_file": source_file, "wing": wing, "room": room}
+        self.drawers[drawer_id] = {"wing": wing, "room": room, "content": content, "metadata": meta}
+        return {"success": True, "drawer_id": drawer_id, "wing": wing, "room": room}
+
+    def _get_drawer(self, drawer_id: str) -> dict:
+        if drawer_id not in self.drawers:
+            return self._not_found(drawer_id)
+        return {**self._view(drawer_id), "content": self.drawers[drawer_id]["content"]}
+
+    def _update_drawer(self, drawer_id: str, content: str | None = None, wing: str | None = None,
+                       room: str | None = None) -> dict:
+        d = self.drawers.get(drawer_id)
+        if d is None:
+            return self._not_found(drawer_id)
+        if content is not None:
+            d["content"] = content
+        if wing is not None:
+            d["wing"] = d["metadata"]["wing"] = wing
+        if room is not None:
+            d["room"] = d["metadata"]["room"] = room
+        return {"success": True, "drawer_id": drawer_id, "wing": d["wing"], "room": d["room"]}
+
+    def _delete_drawer(self, drawer_id: str) -> dict:
+        if self.drawers.pop(drawer_id, None) is None:
+            return self._not_found(drawer_id)
+        return {"success": True, "drawer_id": drawer_id}
+
+    def _matching(self, wing: str | None, room: str | None) -> list[str]:
+        return [i for i, d in self.drawers.items() if (not wing or d["wing"] == wing) and (not room or d["room"] == room)]
+
+    def _list_drawers(self, wing: str | None = None, room: str | None = None, limit: int = 100, offset: int = 0) -> dict:
+        ids = self._matching(wing, room)
+        page = ids[offset: offset + limit]
+        drawers = []
+        for i in page:
+            text = self.drawers[i]["content"]
+            preview = text if len(text) <= self.PREVIEW_CHARS else text[: self.PREVIEW_CHARS] + "..."
+            drawers.append({**self._view(i), "content_preview": preview})
+        return {"drawers": drawers, "total": len(ids), "count": len(drawers), "offset": offset, "limit": limit}
+
+    def _search(self, query: str, wing: str | None = None, room: str | None = None, limit: int = 5,
+                candidate_strategy: str | None = None) -> dict:
+        needle = query.lower()
+        hits = [i for i in self._matching(wing, room) if needle in self.drawers[i]["content"].lower()][:limit]
+        results = [{**self._view(i), "text": self.drawers[i]["content"], "similarity": 1.0} for i in hits]
+        return {"query": query, "results": results}
 
 
 def _write_zst_lines(path: Path, lines: list[dict]) -> None:
@@ -290,6 +412,8 @@ class TestSessionArchive(unittest.TestCase):
             ),
             encoding="utf-8",
         )
+        live = os.environ.get("MEMPALACE_LIVE_TESTS") == "1"
+        self.fake_mempalace = None if live else _FakeMemPalace()
         self.config = ArchiveConfig(
             archive_root=self.archive_root,
             db_path=self.archive_root / "archive.sqlite",
@@ -297,12 +421,15 @@ class TestSessionArchive(unittest.TestCase):
             schema_path=ARCHIVE_DIR.parent / "memory-kit" / "session-summary.schema.json",
             store_roots=StoreRoots.default(self.home),
             active_grace_seconds=0,
+            **({} if live else {"mcp_url": self.fake_mempalace.url}),
         )
         self.mp = MemPalaceClient(url=self.config.mcp_url)
         self._cleanup_test_wing()
 
     def tearDown(self) -> None:
         self._cleanup_test_wing()
+        if self.fake_mempalace is not None:
+            self.fake_mempalace.close()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _cleanup_test_wing(self) -> None:
