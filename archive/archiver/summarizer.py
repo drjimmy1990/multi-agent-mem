@@ -5,8 +5,10 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -41,6 +43,23 @@ def is_agy_prompt_too_long(reason: str | None) -> bool:
 
 class AgyPromptTooLongError(RuntimeError):
     """The agy prompt would not fit on one command line; shrink or split it instead of calling agy."""
+
+
+# Headless agy runs as a full agent: it has run_command, write_to_file, browser and MCP tools, and with the
+# user's own settings (toolPermission=always-proceed) nothing asks before a tool runs. Neither --sandbox nor a
+# per-call toolPermission stops it. Session excerpts are untrusted text, so we watch agy's event stream and stop
+# the whole process tree the moment it starts any step other than reading the prompt and answering.
+AGY_ALLOWED_STEP_TYPES = frozenset({"user_input", "agent_response", "finish"})
+AGY_TOOL_ATTEMPT_MARKER = "agy tried to act"  # every AgyToolAttemptError message starts with this
+
+
+def is_agy_tool_attempt(reason: str | None) -> bool:
+    """True when agy was stopped because it started a tool step (a property of this prompt, not of agy)."""
+    return bool(reason) and str(reason).startswith(AGY_TOOL_ATTEMPT_MARKER)
+
+
+class AgyToolAttemptError(RuntimeError):
+    """agy started a tool (or another non-answer step) while summarizing; the run was stopped and discarded."""
 
 WORKER_SYSTEM_PROMPT = (
     "أنت محلل أرشيف جلسات برمجية. لخّص الجلسة المقدّمة بالعربية الفصحى الواضحة بصيغة JSON مطابقة تماماً للمخطط "
@@ -386,6 +405,161 @@ def load_gemini_api_key(env_path: Path | None = None) -> str:
     return ""
 
 
+def _kill_process_tree(proc: subprocess.Popen) -> None:
+    """Stop ``proc`` and everything it started (agy runs commands through child shells)."""
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                capture_output=True,
+                timeout=15,
+                check=False,
+            )
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    if proc.poll() is None:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+
+def _run_agy_stream(
+    cmd: list[str],
+    *,
+    cwd: str,
+    hard_timeout: float,
+    model: str,
+    stdin_text: str | None = None,
+) -> dict[str, Any]:
+    """Run agy with ``--output-format stream-json`` and return its final ``result`` object.
+
+    Any step that is not reading the prompt or answering (a tool call, a subagent, an unknown step type)
+    stops the whole process tree at once and raises :class:`AgyToolAttemptError`.
+    """
+    popen_kwargs: dict[str, Any] = {
+        "cwd": cwd,
+        "stdin": subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+    }
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True  # own process group, so the whole tree can be killed
+    try:
+        proc = subprocess.Popen(cmd, **popen_kwargs)
+    except OSError as exc:
+        raise RuntimeError(f"Failed to launch agy CLI ({cmd[0]}): {exc}") from exc
+
+    stderr_parts: list[str] = []
+
+    def _drain_stderr() -> None:
+        try:
+            stderr_parts.append(proc.stderr.read() or "")
+        except (OSError, ValueError):
+            pass
+
+    def _feed_stdin() -> None:
+        try:
+            proc.stdin.write(stdin_text or "")
+            proc.stdin.close()
+        except (OSError, ValueError):
+            pass
+
+    err_thread = threading.Thread(target=_drain_stderr, daemon=True)
+    err_thread.start()
+    if stdin_text is not None:
+        threading.Thread(target=_feed_stdin, daemon=True).start()
+
+    timed_out = threading.Event()
+
+    def _on_timeout() -> None:
+        timed_out.set()
+        _kill_process_tree(proc)
+
+    timer = threading.Timer(hard_timeout, _on_timeout)
+    timer.daemon = True
+    timer.start()
+    result: dict[str, Any] | None = None
+    blocked: str | None = None
+    try:
+        for raw_line in proc.stdout:
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(event, dict):
+                continue
+            kind = event.get("event")
+            if kind == "step_update":
+                step = event.get("step_update") or {}
+                step_type = str(step.get("step_type") or "")
+                tool_name = str(step.get("tool_name") or "")
+                if step_type not in AGY_ALLOWED_STEP_TYPES or (tool_name and step_type != "finish"):
+                    blocked = tool_name or step_type or "an unknown step"
+                    _kill_process_tree(proc)
+                    break
+            elif kind == "result" and isinstance(event.get("result"), dict):
+                result = event["result"]
+    finally:
+        timer.cancel()
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            _kill_process_tree(proc)
+        err_thread.join(timeout=5)
+        for stream in (proc.stdin, proc.stdout, proc.stderr):
+            if stream is None:
+                continue
+            try:
+                stream.close()
+            except (OSError, ValueError):
+                pass
+
+    if blocked is not None:
+        raise AgyToolAttemptError(
+            f"{AGY_TOOL_ATTEMPT_MARKER}: it started '{blocked}' while summarizing, so it was stopped (model={model})"
+        )
+    if timed_out.is_set():
+        raise RuntimeError(f"agy CLI timed out after {int(hard_timeout)}s (model={model})")
+    stderr_txt = "".join(stderr_parts).strip()
+    if result is None:
+        if proc.returncode not in (0, None):
+            raise RuntimeError(f"agy CLI exited with code {proc.returncode} (model={model}): {stderr_txt[:320]}")
+        raise RuntimeError(f"agy CLI returned no result event (model={model}): {stderr_txt[:240]}")
+    return result
+
+
+def _agy_result_object(envelope: dict[str, Any], *, model: str) -> dict[str, Any]:
+    """Pull the summary JSON object out of agy's final result."""
+    status = str(envelope.get("status") or "").upper()
+    if status and status != "SUCCESS":
+        raise RuntimeError(f"agy CLI status={status}: {str(envelope.get('error') or envelope.get('response') or '')[:240]}")
+    structured = envelope.get("structured_output")
+    if isinstance(structured, dict):
+        return structured
+    resp_txt = envelope.get("response")
+    if isinstance(resp_txt, str) and resp_txt.strip():
+        try:
+            parsed = json.loads(_strip_json_fences(resp_txt))
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"agy CLI returned non-JSON response: {resp_txt[:240]}") from exc
+        if isinstance(parsed, dict):
+            return parsed
+    if "session_key" in envelope or "summaries" in envelope:
+        return envelope
+    raise RuntimeError(f"agy CLI output did not contain a valid JSON object (model={model})")
+
+
 def _agy_print_json(
     *,
     prompt: str,
@@ -394,16 +568,17 @@ def _agy_print_json(
     agy_bin: str | None = None,
     timeout: int = 180,
 ) -> dict[str, Any]:
-    """Run headless `agy -p --output-format json --json-schema <file>` from an unmapped temp dir.
+    """Run headless `agy -p --output-format stream-json --json-schema <file>` from an unmapped temp dir.
 
     Running inside a fresh TemporaryDirectory prevents `agy` from loading workspace rules/MCPs and
     ensures the summarizer conversation is unmapped and never re-archived in a feedback loop.
+    The event stream is watched so agy is stopped if it starts any tool (see ``_run_agy_stream``).
     """
     exe = resolve_agy_binary(agy_bin)
     if not exe:
         raise RuntimeError("Antigravity CLI (agy) binary not found on PATH or %LOCALAPPDATA%\\agy\\bin")
 
-    with tempfile.TemporaryDirectory(prefix="mem-agy-sum-") as td:
+    with tempfile.TemporaryDirectory(prefix="mem-agy-sum-", ignore_cleanup_errors=True) as td:
         schema_file = Path(td) / "schema.json"
         schema_file.write_text(json.dumps(schema_obj, ensure_ascii=False), encoding="utf-8")
         cmd = [
@@ -413,7 +588,7 @@ def _agy_print_json(
             "--model",
             model,
             "--output-format",
-            "json",
+            "stream-json",
             "--json-schema",
             str(schema_file),
             "--disable-slash-commands",
@@ -425,49 +600,8 @@ def _agy_print_json(
             raise AgyPromptTooLongError(
                 f"agy prompt too long for one command line ({cmd_len} > {AGY_MAX_CMDLINE_CHARS} chars, model={model})"
             )
-        try:
-            proc = subprocess.run(
-                cmd,
-                cwd=td,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=max(40, int(timeout) + 20),
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise RuntimeError(f"agy CLI timed out after {timeout}s (model={model})") from exc
-        except OSError as exc:
-            raise RuntimeError(f"Failed to launch agy CLI ({exe}): {exc}") from exc
-
-    stdout_txt = (proc.stdout or "").strip()
-    stderr_txt = (proc.stderr or "").strip()
-    if proc.returncode != 0:
-        detail = stderr_txt or stdout_txt
-        raise RuntimeError(f"agy CLI exited with code {proc.returncode} (model={model}): {detail[:320]}")
-    if not stdout_txt:
-        raise RuntimeError(f"agy CLI returned empty stdout (model={model})")
-
-    try:
-        envelope = json.loads(stdout_txt)
-    except json.JSONDecodeError as exc:
-        raise RuntimeError(f"agy CLI returned non-JSON stdout: {stdout_txt[:240]}") from exc
-
-    if isinstance(envelope, dict):
-        status = str(envelope.get("status") or "").upper()
-        if status and status != "SUCCESS":
-            raise RuntimeError(f"agy CLI status={status}: {str(envelope.get('error') or envelope.get('response') or '')[:240]}")
-        structured = envelope.get("structured_output")
-        if isinstance(structured, dict):
-            return structured
-        resp_txt = envelope.get("response")
-        if isinstance(resp_txt, str) and resp_txt.strip():
-            parsed = json.loads(_strip_json_fences(resp_txt))
-            if isinstance(parsed, dict):
-                return parsed
-        if "session_key" in envelope or "summaries" in envelope:
-            return envelope
-    raise RuntimeError(f"agy CLI output did not contain a valid JSON object (model={model})")
+        envelope = _run_agy_stream(cmd, cwd=td, hard_timeout=max(40, int(timeout) + 20), model=model)
+    return _agy_result_object(envelope, model=model)
 
 
 def summarize_with_agy(

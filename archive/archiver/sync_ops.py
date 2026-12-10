@@ -21,6 +21,7 @@ from .summarizer import (
     DEFAULT_GEMINI_API_MODEL,
     VALID_SYNC_SUMMARIZERS,
     is_agy_prompt_too_long,
+    is_agy_tool_attempt,
     load_schema,
     pack_agy_batches,
     summarize_batch_with_agy,
@@ -73,6 +74,7 @@ def _summarize_pending_sessions(
         "via_agy": 0,
         "via_gemini_api": 0,
         "fallback_count": 0,
+        "agy_tool_attempts": 0,
         "failed": 0,
         "skipped_cap": 0,
     }
@@ -206,6 +208,14 @@ def _summarize_pending_sessions(
                         if fb_reason and is_agy_prompt_too_long(fb_reason):
                             # One oversized session is not proof agy is down: keep using agy for the rest.
                             warnings.append(f"{skey} too long for agy; summarized via Gemini API ({gemini_model})")
+                        elif fb_reason and is_agy_tool_attempt(fb_reason):
+                            # Something in this session's text made agy reach for a tool; it was stopped. Only this
+                            # session goes to the Gemini API (plain REST, no tools); agy stays in use for the rest.
+                            stats["agy_tool_attempts"] += 1
+                            warnings.append(
+                                f"{skey}: agy started a tool while summarizing and was stopped; "
+                                f"summarized via Gemini API ({gemini_model}) instead"
+                            )
                         elif fb_reason and agy_unavailable_reason is None:
                             agy_unavailable_reason = fb_reason
                             warnings.append(f"agy fallback to Gemini API ({gemini_model}): {fb_reason}")
@@ -227,6 +237,8 @@ def _summarize_pending_sessions(
                     if fb_reason:
                         stats["fallback_count"] += 1
                 except Exception as exc:
+                    if is_agy_tool_attempt(str(exc)):
+                        stats["agy_tool_attempts"] += 1
                     db.update_fields(skey, status="failed", last_error=str(exc))
                     stats["failed"] += 1
                     warnings.append(f"Summarize failed for {skey}: {exc}")

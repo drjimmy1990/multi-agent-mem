@@ -21,11 +21,13 @@ import os
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
@@ -59,6 +61,71 @@ from archiver.redact import redact_text  # noqa: E402
 
 class SimulatedInterrupt(BaseException):
     """Simulates Ctrl+C / process crash interrupting a batch cleanly."""
+
+
+# A stand-in for the Antigravity CLI that speaks its stream-json protocol. FAKE_AGY_MODE picks the behaviour:
+# ok / error / hang, or tool / unknown, where it starts a grandchild that would write FAKE_AGY_SENTINEL two seconds
+# later (like the shell agy starts for run_command) and then announces a tool step.
+_FAKE_AGY_SCRIPT = r"""
+import json, os, subprocess, sys, time
+mode = os.environ.get("FAKE_AGY_MODE", "ok")
+argv = sys.argv[1:]
+prompt = argv[argv.index("-p") + 1] if "-p" in argv else ""
+if "--input-format" in argv:
+    prompt = json.loads(sys.stdin.readline())["message"]["content"]
+with open(os.environ["FAKE_AGY_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(json.dumps({"cmdline_chars": len(" ".join(argv)), "prompt_chars": len(prompt), "prompt_head": prompt[:80]}) + "\n")
+def emit(obj):
+    print(json.dumps(obj, ensure_ascii=False), flush=True)
+emit({"event": "init", "init": {"model": "fake", "tools": ["run_command"], "permission_mode": "always-proceed"}})
+emit({"event": "step_update", "step_update": {"step_index": 0, "state": "DONE", "step_type": "user_input"}})
+if mode in ("tool", "unknown"):
+    subprocess.Popen([sys.executable, "-c", "import sys, time; time.sleep(2); open(sys.argv[1], 'w').write('ran')",
+                      os.environ["FAKE_AGY_SENTINEL"]])
+    if mode == "tool":
+        step = {"step_index": 1, "state": "ACTIVE", "step_type": "tool", "tool_name": "run_command"}
+    else:
+        step = {"step_index": 1, "state": "ACTIVE", "step_type": "browser_subagent"}
+    emit({"event": "step_update", "step_update": step})
+    time.sleep(10)
+if mode == "hang":
+    time.sleep(30)
+emit({"event": "step_update", "step_update": {"step_index": 1, "state": "ACTIVE", "step_type": "agent_response", "text_delta": "{"}})
+emit({"event": "step_update", "step_update": {"step_index": 2, "state": "DONE", "step_type": "finish"}})
+if mode == "error":
+    emit({"event": "result", "result": {"status": "ERROR", "error": "quota exceeded"}})
+    sys.exit(1)
+emit({"event": "result", "result": {"status": "SUCCESS", "structured_output": json.loads(os.environ.get("FAKE_AGY_SUMMARY") or "{}")}})
+"""
+
+
+@contextmanager
+def _fake_agy_binary(tmp: Path, mode: str, summary: dict | None = None):
+    """Make the summarizer launch ``_FAKE_AGY_SCRIPT`` instead of the real agy (only that launch is redirected)."""
+    from unittest.mock import patch
+    from archiver import summarizer as sm
+
+    script = tmp / "fake_agy.py"
+    script.write_text(_FAKE_AGY_SCRIPT, encoding="utf-8")
+    log = tmp / f"fake_agy_{mode}.jsonl"
+    sentinel = tmp / f"fake_agy_{mode}_sentinel.txt"
+    real_popen = subprocess.Popen
+
+    def _popen(cmd, *args, **kwargs):
+        if isinstance(cmd, (list, tuple)) and cmd and cmd[0] == "FAKE-AGY":
+            cmd = [sys.executable, str(script), *cmd[1:]]
+        return real_popen(cmd, *args, **kwargs)
+
+    env = {
+        "FAKE_AGY_MODE": mode,
+        "FAKE_AGY_LOG": str(log),
+        "FAKE_AGY_SENTINEL": str(sentinel),
+        "FAKE_AGY_SUMMARY": json.dumps(summary or {}, ensure_ascii=False),
+    }
+    with patch.object(sm, "resolve_agy_binary", return_value="FAKE-AGY"), \
+         patch.object(sm.subprocess, "Popen", side_effect=_popen), \
+         patch.dict(os.environ, env):
+        yield {"sentinel": sentinel, "log": log}
 
 
 class _FakeMemPalace:
@@ -1540,6 +1607,85 @@ class TestSessionArchive(unittest.TestCase):
         })
         self.assertEqual([n["id"] for n in out2["nodes"]], [f"wing:{long_name}", f"wing:{ar_wing}"])
 
+
+    def test_15_agy_is_stopped_when_it_starts_a_tool(self) -> None:
+        """Headless agy runs with tools and no prompts; the summarizer stops it on any tool step."""
+        from unittest.mock import patch
+        from archiver import summarizer as sm
+        from archiver.sync_ops import run_sync
+
+        schema = {"type": "object"}
+        ok_summary = {"session_key": "codex_x", "summary": "ok"}
+
+        # 1. A normal run (answer + finish steps) returns the structured output.
+        with _fake_agy_binary(self.tmp, "ok", ok_summary):
+            self.assertEqual(sm._agy_print_json(prompt="لخّص", schema_obj=schema), ok_summary)
+
+        # 2. A tool step, or any step type we do not know, stops the whole process tree before it can act.
+        for mode in ("tool", "unknown"):
+            with _fake_agy_binary(self.tmp, mode, ok_summary) as fake:
+                t0 = time.monotonic()
+                with self.assertRaises(sm.AgyToolAttemptError) as ctx:
+                    sm._agy_print_json(prompt="لخّص", schema_obj=schema)
+                self.assertLess(time.monotonic() - t0, 8, mode)
+                self.assertTrue(sm.is_agy_tool_attempt(str(ctx.exception)), mode)
+                time.sleep(3)  # the grandchild would have written by now if it survived
+                self.assertFalse(fake["sentinel"].exists(), f"{mode}: a child of agy survived the stop")
+
+        # 3. A failed run is an ordinary error, not a tool attempt; a hung run is killed at the hard timeout.
+        with _fake_agy_binary(self.tmp, "error"):
+            with self.assertRaises(RuntimeError) as ctx:
+                sm._agy_print_json(prompt="لخّص", schema_obj=schema)
+            self.assertFalse(sm.is_agy_tool_attempt(str(ctx.exception)))
+            self.assertIn("quota exceeded", str(ctx.exception))
+        with _fake_agy_binary(self.tmp, "hang"):
+            t0 = time.monotonic()
+            with self.assertRaises(RuntimeError) as ctx:
+                sm._run_agy_stream(["FAKE-AGY"], cwd=str(self.tmp), hard_timeout=2, model="fake")
+            self.assertIn("timed out", str(ctx.exception))
+            self.assertLess(time.monotonic() - t0, 12)
+
+        # 4. In a sync, only the session that triggered it goes to the Gemini API; agy keeps the rest.
+        run_import(self.config, projects=[self.TEST_WING], summarizer_mode="none", publish=False)
+        with ArchiveDB(self.config.db_path) as db:
+            keys = [r["session_key"] for r in db.query_sessions(statuses=["normalized"], include_subagents=True)]
+        self.assertGreaterEqual(len(keys), 3)
+
+        def _summary_for(text: str, tag: str) -> dict:
+            key = next(k for k in keys if k in text)
+            return {"session_key": key, "suggested_title": None, "summary": f"ملخص تجريبي ({tag}).",
+                    "outcomes": [], "decisions": [], "open_items": [], "source_turns": ["1"]}
+
+        agy_calls: list[list[str]] = []
+
+        def _fake_agy(*, prompt, schema_obj, model=sm.DEFAULT_AGY_MODEL, agy_bin=None, timeout=180):
+            agy_calls.append([k for k in keys if k in prompt])
+            if len(agy_calls) <= 2:  # the 2-session batch, then the first session on its own
+                raise sm.AgyToolAttemptError(f"{sm.AGY_TOOL_ATTEMPT_MARKER}: it started 'run_command' while summarizing")
+            return _summary_for(prompt, "agy")
+
+        with patch("archiver.summarizer._agy_print_json", side_effect=_fake_agy), \
+             patch("archiver.summarizer._gemini_api_chat_json", side_effect=lambda **kw: _summary_for(kw["user_prompt"], "gemini")) as m_gem:
+            res = run_sync(self.config, projects=[self.TEST_WING], scan_stores=False, summarizer="auto", max_summarize=2,
+                           gemini_api_key="test-key-only", publish=False, sync_kg=False, query_mempalace=False)
+        st = res["summarize"]
+        self.assertEqual([len(c) for c in agy_calls], [2, 1, 1])
+        poisoned, clean = agy_calls[1][0], agy_calls[2][0]
+        self.assertEqual(m_gem.call_count, 1)
+        self.assertEqual((st["succeeded"], st["via_agy"], st["via_gemini_api"], st["agy_tool_attempts"]), (2, 1, 1, 1))
+        self.assertTrue(any(poisoned in w and "tool" in w for w in res["warnings"]), res["warnings"])
+        with ArchiveDB(self.config.db_path) as db:
+            self.assertEqual(db.get_session(poisoned)["summarizer_mode"], "gemini-api")
+            self.assertEqual(db.get_session(clean)["summarizer_mode"], "agy")
+
+        # 5. agy-only mode never falls back: the session is marked failed and the attempt is counted.
+        with patch("archiver.summarizer._agy_print_json",
+                   side_effect=sm.AgyToolAttemptError(f"{sm.AGY_TOOL_ATTEMPT_MARKER}: it started 'write_to_file'")), \
+             patch("archiver.summarizer._gemini_api_chat_json") as m_gem2:
+            res2 = run_sync(self.config, projects=[self.TEST_WING], scan_stores=False, summarizer="agy", max_summarize=1,
+                            publish=False, sync_kg=False, query_mempalace=False)
+        self.assertEqual(m_gem2.call_count, 0)
+        self.assertEqual((res2["summarize"]["failed"], res2["summarize"]["agy_tool_attempts"]), (1, 1))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
