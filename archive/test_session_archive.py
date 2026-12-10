@@ -1348,6 +1348,35 @@ class TestSessionArchive(unittest.TestCase):
         self.assertEqual(res_ok.returncode, 0, res_ok.stderr)
         self.assertIn("shared-agent-memory:start", target.read_text(encoding="utf-8"))
 
+    def test_14_orbit_folds_entities_named_like_a_project(self) -> None:
+        """A KG entity with a project's name is drawn once (as the project), and keeps its links."""
+        from archiver.graph_orbit import build_orbit_payload
+
+        payload = {
+            "nodes": [
+                {"id": "wing:latest_nzamy_full", "kind": "wing", "label": "latest_nzamy_full", "wing": "latest_nzamy_full"},
+                {"id": "entity:Latest-Nzamy Full", "kind": "entity", "label": "Latest-Nzamy Full", "wing": "latest_nzamy_full"},
+                {"id": "entity:python", "kind": "entity", "label": "python", "wing": "latest_nzamy_full"},
+                {"id": "entity:arabic", "kind": "entity", "label": "عربي", "wing": "latest_nzamy_full"},
+            ],
+            "edges": [
+                {"source": "wing:latest_nzamy_full", "target": "entity:Latest-Nzamy Full", "relation": "wing_entity"},
+                {"source": "entity:Latest-Nzamy Full", "target": "entity:python", "relation": "uses_stack"},
+                {"source": "entity:Latest-Nzamy Full", "target": "entity:python", "relation": "uses_stack"},
+                {"source": "entity:python", "target": "entity:arabic", "relation": "mentions_entity"},
+            ],
+        }
+        out = build_orbit_payload(payload)
+        ids = [n["id"] for n in out["nodes"]]
+        self.assertEqual(ids, ["wing:latest_nzamy_full", "entity:python", "entity:arabic"])
+        self.assertEqual(
+            out["edges"],
+            [
+                {"s": "wing:latest_nzamy_full", "t": "entity:python", "r": "uses_stack"},
+                {"s": "entity:python", "t": "entity:arabic", "r": "mentions_entity"},
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

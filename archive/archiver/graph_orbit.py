@@ -8,6 +8,7 @@ decisions and handoffs; concepts sit on the outer rings. Every dot drawn is a re
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -24,14 +25,36 @@ _CSS_MARKER = "/*__ORBIT_CSS__*/\n"
 _JS_MARKER = "/*__ORBIT_JS__*/\n"
 
 
+def _name_key(text: Any) -> str:
+    """Compare names loosely: case, spaces, ``_`` and ``-`` are ignored ("Latest-Nzamy" == "latest_nzamy")."""
+    return re.sub(r"[\W_]+", "", str(text or "").casefold())
+
+
 def build_orbit_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    """Trim a ``build_graph_payload`` result to the fields the Orbit view draws (no transcripts, no summaries)."""
+    """Trim a ``build_graph_payload`` result to the fields the Orbit view draws (no transcripts, no summaries).
+
+    A knowledge-graph entity that has the same name as a project (for example the entity ``memory``
+    next to the project ``memory``) would otherwise be drawn as a second, white copy of that project.
+    It is folded into the project instead: its links move onto the project's node.
+    """
+    raw_nodes = payload.get("nodes") or []
+    wing_by_key = {
+        key: n["id"]
+        for n in raw_nodes
+        if n.get("kind") == "wing" and n.get("id") and (key := _name_key(n.get("wing") or n.get("label")))
+    }
+    folded: dict[str, str] = {}  # entity id -> project (wing) id it duplicates
     nodes: list[dict[str, Any]] = []
     kept: set[str] = set()
-    for n in payload.get("nodes") or []:
+    for n in raw_nodes:
         kind = n.get("kind")
         if kind not in _ORBIT_KINDS or not n.get("id"):
             continue
+        if kind == "entity":
+            same_name_wing = wing_by_key.get(_name_key(n.get("label")))
+            if same_name_wing:
+                folded[n["id"]] = same_name_wing
+                continue
         o: dict[str, Any] = {
             "id": n["id"],
             "kind": kind,
@@ -56,11 +79,16 @@ def build_orbit_payload(payload: dict[str, Any]) -> dict[str, Any]:
                 o["title"] = n.get("title") or o["label"]
         nodes.append(o)
         kept.add(o["id"])
-    edges = [
-        {"s": e["source"], "t": e["target"], "r": e.get("relation") or ""}
-        for e in payload.get("edges") or []
-        if e.get("source") in kept and e.get("target") in kept
-    ]
+    edges: list[dict[str, str]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for e in payload.get("edges") or []:
+        s = folded.get(e.get("source"), e.get("source"))
+        t = folded.get(e.get("target"), e.get("target"))
+        r = e.get("relation") or ""
+        if s == t or s not in kept or t not in kept or (s, t, r) in seen:
+            continue  # a folded entity's link to its own project becomes a self-loop: drop it
+        seen.add((s, t, r))
+        edges.append({"s": s, "t": t, "r": r})
     return {"generated_at": payload.get("generated_at"), "nodes": nodes, "edges": edges}
 
 
