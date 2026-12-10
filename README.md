@@ -173,7 +173,8 @@ Copy-Item .\archive\projects.example.json .\archive\projects.json
 .\Sync-Memory.ps1 -Fast
 # (Target specific projects or switch Hydrogen effort / fallback engine:)
 .\Sync-Memory.ps1 -Projects core_api,web_portal -AgyModel gemini-4-hydrogen-medium -PerProject 5
-# (Sessions whose summary failed are skipped on later syncs; retry them explicitly:)
+# (Sessions whose summary failed are skipped on later syncs; retry them explicitly.
+#  In the Explorer: ⚙ Studio > "Retry failed summaries (next Sync only)", which turns itself off after one Sync.)
 .\Sync-Memory.ps1 -RetryFailed
 # (Or run batch subagent workflow manually:)
 .\.venv\Scripts\python.exe .\archive\session_archive.py import `
@@ -205,7 +206,7 @@ Copy-Item .\archive\projects.example.json .\archive\projects.json
 | `open <id>` | Resolves a `session_key`, UUID, or `drawer_id` and prints metadata, summary, and optional `--turns 1-10`. |
 | `report` | Generates `archive/INDEX.md` and `archive/reports/latest-report.{md,json}`. |
 | `export-graph` | Exports a 100% self-contained, zero-CDN offline HTML explorer + companion bilingual `*-docs.html` visual guide. |
-| `serve-graph` | Starts a loopback HTTP server (`127.0.0.1:8766`) serving `/`, `/docs` (EN/AR guide), `/orbit` (Memory Orbit: projects orbiting a hideable brain, real nodes only; press `B` to hide the brain), `/api/graph`, `/api/search`, `/api/transcript`, and optional CSRF-protected async `POST /api/sync` + `GET /api/sync/status` (`--allow-sync` / `--no-allow-sync`). |
+| `serve-graph` | Starts a loopback HTTP server (`127.0.0.1:8766`) serving `/`, `/docs` (EN/AR guide), `/orbit` (Memory Orbit: projects orbiting a hideable brain, real nodes only; press `B` to hide the brain, double-click a node to open it in the Explorer), `/api/graph`, `/api/search`, `/api/transcript`, and optional CSRF-protected async `POST /api/sync` + `GET /api/sync/status` (`--allow-sync` / `--no-allow-sync`). |
 
 ---
 
@@ -215,7 +216,7 @@ Copy-Item .\archive\projects.example.json .\archive\projects.json
 2. **Read-Only Store Access:** Client SQLite databases are opened exclusively via `mode=ro` URIs; source `.jsonl` and `.zst` files are never mutated.
 3. **Pre-Model Redaction:** [`archive/archiver/redact.py`](archive/archiver/redact.py) strips PEM blocks, Bearer/JWT tokens, API keys (`sk-*`, `AIza*`, `ghp_*`, AWS keys), connection strings, passwords, and system XML tags before any excerpt leaves the normalizer.
 4. **Zero Raw Transcript Leaks in Static Exports:** `export-graph` embeds only structured summaries and metadata—never raw `transcript.json` turns.
-5. **Strict Loopback, CSRF Protection & Path Containment:** `serve-graph` refuses non-loopback hosts (`127.0.0.1` / `localhost` / `::1` only), answers only requests whose `Host` header names one of those (`403` otherwise, blocking DNS-rebinding pages), keeps all read APIs `GET`-only (`POST /api/graph` returns `405`), guards opt-in `POST /api/sync` with a per-session `X-Sync-Token` + loopback `Origin` check (`403` on mismatch), and validates `transcript_ref` containment inside `archive/` before serving on-demand turns (`403` on outside paths).
+5. **Strict Loopback, CSRF Protection & Path Containment:** `serve-graph` refuses non-loopback hosts (`127.0.0.1` / `localhost` / `::1` only), answers only requests whose `Host` header names one of those (`403` otherwise, blocking DNS-rebinding pages), keeps all read APIs `GET`-only (`POST /api/graph` returns `405`), guards opt-in `POST /api/sync` with a per-session `X-Sync-Token` + loopback `Origin` check (`403` on mismatch) and refuses a sync body it cannot read in full (`413` over 8 KB, `411` chunked, `400` if not a JSON object) instead of syncing on defaults, and validates `transcript_ref` containment inside `archive/` before serving on-demand turns (`403` on outside paths).
 
 ---
 
