@@ -8,8 +8,15 @@ import json
 
 
 def _safe_json(obj: object) -> str:
+    """JSON for an inline <script>: escapes <, >, & so no string can end or re-open a script block."""
     raw = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
-    return raw.replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    return (
+        raw.replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace(" ", "\\u2028")
+        .replace(" ", "\\u2029")
+    )
 
 
 def render_docs_html(

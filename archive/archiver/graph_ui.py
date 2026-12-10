@@ -15,9 +15,20 @@ VALID_LAYOUTS = ("force3d", "orbital", "dendrites", "dandelion", "tree", "timeli
 
 
 def _safe_embed_json(obj: Any) -> str:
-    """Serialize JSON safely for embedding inside an HTML <script> block."""
+    """Serialize JSON safely for embedding inside an HTML <script> block.
+
+    Escaping every ``<``, ``>`` and ``&`` (not just ``</``) also covers ``<!--`` + ``<script``, which
+    would otherwise switch the HTML parser into its "double-escaped" state and swallow the rest of the
+    page. The escapes decode to the same characters in both JSON and JavaScript.
+    """
     raw = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
-    return raw.replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    return (
+        raw.replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace(" ", "\\u2028")
+        .replace(" ", "\\u2029")
+    )
 
 
 def render_graph_html(
@@ -993,6 +1004,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         <button id="btn-open-items" type="button" class="btn" title="Solo sessions with unfinished open tasks &amp; open readable task backlog list">📋 Backlog <span id="open-items-count" class="open-cnt-badge">0</span></button>
         <button id="btn-recent" type="button" class="btn" title="Latest sessions &amp; pinned Project Handoffs (shortcut: R)">🕒 Recent</button>
         <button id="btn-tune" type="button" class="btn" title="Studio Controls: speed, spread, arrangement &amp; physics (shortcut: T)">⚙ Studio <span class="tune-dot"></span></button>
+        <a id="btn-orbit" class="btn btn-docs" href="/orbit" style="display:none" title="Open Memory Orbit: projects orbiting a shared brain">🪐 Orbit</a>
         <a id="btn-docs" class="btn btn-docs" href="/docs" title="Open bilingual (English + العربية) Visual Guide &amp; Reference">📖 Docs</a>
       </div>
     </div>
@@ -1152,7 +1164,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div class="tune-row-head"><span>Link Distance</span><span id="tune-obs-dist-val" class="tune-val">1.00×</span></div>
         <input id="tune-obs-dist" class="tune-slider" type="range" min="0.5" max="1.9" step="0.05" value="1" />
       </div>
-      <label class="tune-check" title="Include unlinked peripheral concept stubs &amp; un-exported notes so physics forms the 360° outer halo">
+      <label class="tune-check" title="Show genuinely unlinked notes (sessions that still need export) as a 360° outer halo">
         <span>Orphan Perimeter Halo</span>
         <input id="tune-obs-orphans" type="checkbox" />
       </label>
@@ -1433,6 +1445,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     modePill.textContent = RAW.mempalace_available ? 'LIVE · MCP' : 'LIVE · SQLITE';
     modePill.title = RAW.mempalace_available ? 'Live loopback server connected to MemPalace MCP' : 'Live loopback server (SQLite only — MemPalace offline)';
     btnRefresh.style.display = 'inline-flex';
+    const btnOrbit = document.getElementById('btn-orbit');
+    if (btnOrbit) btnOrbit.style.display = 'inline-flex'; // Orbit is served by the live server only
     if (btnSync && BOOT.syncEnabled && BOOT.syncToken) {
       btnSync.style.display = 'inline-flex';
       if (tuneSyncSec) tuneSyncSec.style.display = 'flex';
@@ -1529,6 +1543,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     maxSummarize: 5,
   });
   const VALID_SYNC_ENGINES = new Set(['auto', 'agy', 'gemini-api', 'none']);
+  const MAX_SUMMARIZE_CHOICES = [3, 5, 10, 20]; // must match the <option>s of #sync-max-sum
   const VALID_AGY_MODELS = new Set(['gemini-4-hydrogen-low', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high']);
   const syncPrefs = { ...DEFAULT_SYNC_PREFS };
 
@@ -1572,6 +1587,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   let activeDatePreset = null; // null | 7 | 30 | 90
   let timelinePlaying = false;
   let timelineTimer = 0;
+  let dateLayoutRaf = 0; // pending rAF that rebuilds the layout after a date change
+  let dateLayoutFitPending = false;
 
   // Filter state (Option A default: 100% real vault data; auto-extracted Concept Tags are opt-in via Tags: On)
   const filterState = {
@@ -1596,22 +1613,15 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   // Pre-rendered offscreen soft glow sprite cache (eliminates per-frame createRadialGradient & shadowBlur lag + whitewash glare)
   const GLOW_SPRITE_CACHE = new Map();
   function parseHexRgb(hex) {
+    // A zero channel is valid (#ff0000, #000): only an unparseable value falls back to the default sky blue.
+    const FALLBACK = [56, 189, 248];
     const clean = String(hex || '').trim().replace(/^#/, '');
-    if (clean.length === 3) {
-      return [
-        parseInt(clean[0] + clean[0], 16) || 56,
-        parseInt(clean[1] + clean[1], 16) || 189,
-        parseInt(clean[2] + clean[2], 16) || 248,
-      ];
-    }
-    if (clean.length >= 6) {
-      return [
-        parseInt(clean.slice(0, 2), 16) || 56,
-        parseInt(clean.slice(2, 4), 16) || 189,
-        parseInt(clean.slice(4, 6), 16) || 248,
-      ];
-    }
-    return [56, 189, 248];
+    let parts = null;
+    if (clean.length === 3) parts = [clean[0] + clean[0], clean[1] + clean[1], clean[2] + clean[2]];
+    else if (clean.length >= 6) parts = [clean.slice(0, 2), clean.slice(2, 4), clean.slice(4, 6)];
+    if (!parts) return FALLBACK.slice();
+    const rgb = parts.map((p) => parseInt(p, 16));
+    return rgb.every((v) => Number.isFinite(v)) ? rgb : FALLBACK.slice();
   }
 
   function getGlowSprite(col, coreWhiteMix) {
@@ -1885,6 +1895,8 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function initGraphData(payload, preserveFilters) {
+    const prevWingNames = new Set(((RAW && RAW.wings) || []).map(w => w && w.wing));
+    const prevSourceNames = new Set((RAW && RAW.sources) || []);
     RAW = payload;
     WING_META = new Map();
     (RAW.wings || []).forEach(w => WING_META.set(w.wing, w));
@@ -1969,7 +1981,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const seenTagNorms = new Set();
     let leafIdx = NODES.length;
     let synthTagCount = 0;
-    let synthOrphanTagCount = 0;
 
     const baseSessions = NODES.filter(n => n.kind === 'session');
     baseSessions.forEach(s => {
@@ -2072,8 +2083,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
           seenTagNorms.add(tk.norm);
           const gid = 'tag:' + encodeURIComponent(tk.norm);
           const old = oldLeaf(gid);
-          const isOrphCand = (synthTagCount % 3 === 0) && synthOrphanTagCount < 58;
-          if (isOrphCand) synthOrphanTagCount++;
+          // Every tag stays linked to the session it came from: no synthetic "orphan" tags.
           NODES.push({
             id: gid,
             kind: 'tag',
@@ -2088,7 +2098,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
             summary: 'Concept tag extracted from session: ' + parentLabel + (s.summary ? '\n\n' + shortLeafLabel(s.summary, 280) : ''),
             _parentSessionId: s.id,
             _atomicLeaf: true,
-            _orphanCandidate: isOrphCand,
             idx: leafIdx++,
             hue: wm.color || '#38bdf8',
             gold: wm.gold || '#f5d08a',
@@ -2103,7 +2112,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
             target: gid,
             layer: 'structure',
             relation: 'vault_tag',
-            _orphanBreakable: isOrphCand,
             speed: 0.22 + (synthTagCount % 5) * 0.05,
             offset: (leafIdx * 0.11) % 1,
           });
@@ -2169,6 +2177,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (!preserveFilters || filterState.wings.size === 0) {
       filterState.wings = new Set((RAW.wings || []).map(w => w.wing));
       filterState.sources = new Set(RAW.sources || ['antigravity', 'antigravity-ide', 'antigravity-cli', 'codex', 'claude']);
+    } else {
+      // Projects and sources that first appear in this reload (e.g. after Sync) start visible, not silently filtered out.
+      (RAW.wings || []).forEach(w => { if (w && w.wing && !prevWingNames.has(w.wing)) filterState.wings.add(w.wing); });
+      (RAW.sources || []).forEach(s => { if (s && !prevSourceNames.has(s)) filterState.sources.add(s); });
     }
 
     datesList = (RAW.date_range && RAW.date_range.dates) ? RAW.date_range.dates : [];
@@ -2405,13 +2417,13 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function isObsidianOrphanNode(n) {
+    // Only genuinely unlinked notes count: sessions that still need export and have no turns.
     if (!isObsidianOrphanActive()) return false;
-    return Boolean(n._orphanCandidate || (n.kind === 'session' && n.status === 'needs_export' && !(n.turn_count > 0)));
+    return n.kind === 'session' && n.status === 'needs_export' && !(n.turn_count > 0);
   }
 
   function isObsidianOrphanEdgeSevered(e) {
     if (!isObsidianOrphanActive()) return false;
-    if (e._orphanBreakable) return true;
     const sa = BY_ID.get(e.source), ta = BY_ID.get(e.target);
     if ((sa && isObsidianOrphanNode(sa)) || (ta && isObsidianOrphanNode(ta))) {
       return true;
@@ -2470,7 +2482,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (n._atomicLeaf) {
       if (!isAtomicAllowed()) return false;
       if (!filterState.kinds.has(n.kind)) return false;
-      if (n._orphanCandidate && layout === 'dandelion' && tuneState.obsStyle !== 'midnight' && !tuneState.obsOrphans) return false;
       if (n.wing && filterState.wings.size > 0 && !filterState.wings.has(n.wing)) return false;
       if (n.source && filterState.sources.size > 0 && !filterState.sources.has(n.source)) return false;
       if (n._parentSessionId) {
@@ -3417,12 +3428,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     return isObsidianSkin();
   }
 
-  function obsidianBgColor() {
-    if (tuneState.obsStyle === 'midnight') return '#080a11';
-    if (tuneState.obsStyle === 'project') return '#14151b';
-    return '#1b1c20';
-  }
-
   function rebuildObsidianSim(preserveCoords, prewarmTicks) {
     const visNodes = NODES.filter(isNodeVisible);
     const visSet = new Set(visNodes.map(n => n.id));
@@ -3430,7 +3435,6 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     const N = visNodes.length;
     const obsStyle = tuneState.obsStyle || 'charcoal';
     const isCharcoalStyle = obsStyle === 'charcoal';
-    const orphansOn = Boolean(tuneState.obsOrphans);
     const seed = tuneState.seed || 0;
     const distMul = (tuneState.obsDist || 1.0) * (tuneState.spread || 1.0);
     const repelMul = tuneState.obsRepel || 1.0;
@@ -3552,12 +3556,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
     }
 
-    const orphanIndices = [];
     visNodes.forEach((n, ni) => {
       if (n.kind === 'wing') return;
       if (isObsidianOrphanNode(n)) {
         isOrphan[ni] = 1;
-        orphanIndices.push(ni);
         return;
       }
       if (!allowStructure) return;
@@ -3621,12 +3623,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
     });
 
-    // In outer-halo mode, bind ~6 pairs of peripheral dots with tiny 13px micro-springs (matching Screenshot 2 rim stubs)
-    if (orphansOn && orphanIndices.length >= 14) {
-      for (let k = 0; k < Math.min(12, orphanIndices.length - 1); k += 2) {
-        pushLink(orphanIndices[k], orphanIndices[k + 1], 13 * distMul, 0.60, 'structure', true);
-      }
-    }
+    // No synthetic links between unrelated orphans: the halo shows only real, unlinked notes.
 
     const activeM = simLinks.length;
     const srcIdx = new Int32Array(activeM);
@@ -7211,7 +7208,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (typeof sp.summarizer === 'string' && VALID_SYNC_ENGINES.has(sp.summarizer)) syncPrefs.summarizer = sp.summarizer;
         if (spV2 && typeof sp.agyModel === 'string' && VALID_AGY_MODELS.has(sp.agyModel)) syncPrefs.agyModel = sp.agyModel;
         if (typeof sp.scanStores === 'boolean') syncPrefs.scanStores = sp.scanStores;
-        if (Number.isFinite(Number(sp.maxSummarize))) syncPrefs.maxSummarize = Math.max(1, Math.min(20, Number(sp.maxSummarize)));
+        if (Number.isFinite(Number(sp.maxSummarize))) {
+          // Snap to a value the "Up to N chats" menu offers, so the menu never shows a blank choice.
+          const want = Number(sp.maxSummarize);
+          syncPrefs.maxSummarize = MAX_SUMMARIZE_CHOICES.reduce((best, c) => (Math.abs(c - want) < Math.abs(best - want) ? c : best), MAX_SUMMARIZE_CHOICES[0]);
+        }
       }
     }
     syncSyncPrefsUI();
@@ -8609,6 +8610,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   function showSyncToast(msg, kind, sticky) {
     if (!syncToastEl) return;
     syncToastEl.textContent = msg;
+    syncToastEl.title = '';
     syncToastEl.classList.remove('is-warn', 'is-err');
     if (kind === 'warn') syncToastEl.classList.add('is-warn');
     else if (kind === 'err') syncToastEl.classList.add('is-err');
@@ -8707,9 +8709,56 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     parts.push(`Tunnels +${kg.tunnels_added || 0}`);
     parts.push(`${nodeCnt} base nodes`);
     if (data.awaiting_summary > 0) parts.push(`${data.awaiting_summary} awaiting summary`);
-    const warn = !kg.mempalace_available || (pub.failed || 0) > 0 || (sm.failed || 0) > 0 || (sm.fallback_count || 0) > 0;
+    const warnList = Array.isArray(data.warnings) ? data.warnings.filter(Boolean).map(String) : [];
+    if (warnList.length) {
+      const first = warnList[0].length > 140 ? warnList[0].slice(0, 137) + '…' : warnList[0];
+      parts.push(`⚠ ${warnList.length} warning${warnList.length > 1 ? 's' : ''}: ${first}`);
+    }
+    const warn = !kg.mempalace_available || (pub.failed || 0) > 0 || (sm.failed || 0) > 0 || (sm.fallback_count || 0) > 0 || warnList.length > 0;
     showSyncToast(parts.join(' · '), warn ? 'warn' : 'ok', false);
+    if (syncToastEl) syncToastEl.title = warnList.join('\n');
     return data;
+  }
+
+  // Follow an async sync job until it finishes. Survives brief status hiccups and gives up after a deadline,
+  // and every exit replaces the sticky progress toast so it can never stay on screen forever.
+  async function followSyncJob(targetJobId) {
+    const deadline = Date.now() + 45 * 60 * 1000;
+    let errStreak = 0;
+    while (Date.now() < deadline) {
+      await new Promise(r => setTimeout(r, 950));
+      let st;
+      try {
+        const stResp = await fetch('/api/sync/status');
+        if (!stResp.ok) throw new Error('Sync status HTTP ' + stResp.status);
+        st = await stResp.json();
+        errStreak = 0;
+      } catch (err) {
+        errStreak += 1;
+        if (errStreak >= 6) throw err;
+        continue;
+      }
+      if (targetJobId && st.job_id && st.job_id !== targetJobId) {
+        showSyncToast('Another sync started; showing the latest graph.', 'warn', false);
+        await reloadLiveGraph();
+        return null;
+      }
+      if (st.running) {
+        const prog = st.total > 0 ? ` (${st.done}/${st.total})` : '';
+        showSyncToast('⟳ ' + (st.message || ('Syncing: ' + st.stage)) + prog, 'ok', true);
+        continue;
+      }
+      if (st.error) {
+        showSyncToast('Sync failed: ' + st.error, 'err', false);
+        return null;
+      }
+      if (st.result) return await finishLiveSyncUI(st.result);
+      showSyncToast('Sync finished without a result; reloaded the graph.', 'warn', false);
+      await reloadLiveGraph();
+      return null;
+    }
+    showSyncToast('Sync is still running after 45 min; stopped watching. Use ↻ Refresh later.', 'warn', false);
+    return null;
   }
 
   let syncInFlight = false;
@@ -8746,33 +8795,16 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
         body: JSON.stringify(reqPayload),
       });
       const data = await resp.json().catch(() => ({}));
+      if (resp.status === 409 && data.status && data.status.running) {
+        // A sync started elsewhere (another tab) is already running: follow it instead of failing.
+        return await followSyncJob(data.status.job_id || null);
+      }
       if (!resp.ok || !data.ok) {
         showSyncToast('Sync failed: ' + (data.error || ('HTTP ' + resp.status)), 'err', false);
         return null;
       }
       if (resp.status === 202 && data.started) {
-        const targetJobId = data.job_id;
-        while (true) {
-          await new Promise(r => setTimeout(r, 950));
-          const stResp = await fetch('/api/sync/status');
-          if (!stResp.ok) throw new Error('Sync status HTTP ' + stResp.status);
-          const st = await stResp.json();
-          if (targetJobId && st.job_id && st.job_id !== targetJobId) break;
-          if (st.running) {
-            const prog = st.total > 0 ? ` (${st.done}/${st.total})` : '';
-            showSyncToast('⟳ ' + (st.message || ('Syncing: ' + st.stage)) + prog, 'ok', true);
-            continue;
-          }
-          if (st.error) {
-            showSyncToast('Sync failed: ' + st.error, 'err', false);
-            return null;
-          }
-          if (st.result) {
-            return await finishLiveSyncUI(st.result);
-          }
-          break;
-        }
-        return null;
+        return await followSyncJob(data.job_id || null);
       }
       return await finishLiveSyncUI(data);
     } catch (err) {
@@ -8898,13 +8930,30 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (btnPlayTime) btnPlayTime.textContent = '▶';
     }
     syncDateControlsUI();
+    if (options.fit) dateLayoutFitPending = true;
+    if (options.defer) {
+      // Slider drags and typing fire many events: rebuild the layout at most once per frame.
+      if (!dateLayoutRaf) dateLayoutRaf = requestAnimationFrame(flushDateLayout);
+    } else {
+      if (dateLayoutRaf) { cancelAnimationFrame(dateLayoutRaf); dateLayoutRaf = 0; }
+      flushDateLayout();
+    }
+    if (!options.skipSave) scheduleSaveState();
+  }
+
+  function flushDateLayout() {
+    dateLayoutRaf = 0;
     obsLegendSig = '';
     if (layout === 'dandelion') obsidianSimForceFresh = true;
     computeLayoutTargets(false);
-    if (options.fit) fitVisibleCamera();
+    if (dateLayoutFitPending) { dateLayoutFitPending = false; fitVisibleCamera(); }
     syncTopMenus();
     if (recentOpen) renderRecentPanel();
-    if (!options.skipSave) scheduleSaveState();
+  }
+
+  function localIsoToday() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
   function syncTimelineFromSliders(changedHandle) {
@@ -8923,7 +8972,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     // Force both inputs to reflect slider values even if previously focused
     if (dateFromInput) dateFromInput.value = nextFrom || '';
     if (dateToInput) dateToInput.value = nextTo || '';
-    setDateRange(nextFrom, nextTo, { anchor: changedHandle });
+    setDateRange(nextFrom, nextTo, { anchor: changedHandle, defer: true });
   }
 
   function applyDatePreset(days) {
@@ -8932,7 +8981,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       setDateRange(null, null, { fit: true });
       return;
     }
-    const anchorDay = datesList.length ? datesList[datesList.length - 1] : new Date().toISOString().slice(0, 10);
+    // Count back from the newest activity, but never from a future-dated item (e.g. a KG fact valid from next month).
+    const today = localIsoToday();
+    const lastDataDay = datesList.length ? datesList[datesList.length - 1] : today;
+    const anchorDay = lastDataDay > today ? today : lastDataDay;
     const startDay = shiftIsoDate(anchorDay, -(nDays - 1));
     activeDatePreset = nDays;
     if (dateFromInput) dateFromInput.value = startDay || '';
@@ -8946,40 +8998,44 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   timeSlider.addEventListener('input', () => syncTimelineFromSliders('to'));
 
   if (dateFromInput) {
-    const handleFromInput = (shouldFit) => {
+    // While typing (committing=false), a half-typed year such as 0002 must not drag the other bound with it:
+    // a value that conflicts with the To bound waits for change/Enter instead of overwriting it.
+    const handleFromInput = (shouldFit, committing) => {
       const val = (dateFromInput.value || '').trim();
       if (!val) {
-        setDateRange(null, timelineCutoff, { anchor: 'from', fit: shouldFit });
+        setDateRange(null, timelineCutoff, { anchor: 'from', fit: shouldFit, defer: !committing });
       } else if (isValidIsoDate(val)) {
-        setDateRange(val, timelineCutoff, { anchor: 'from', fit: shouldFit });
+        if (!committing && (val < '1000-01-01' || (timelineCutoff && val > timelineCutoff))) return;
+        setDateRange(val, timelineCutoff, { anchor: 'from', fit: shouldFit, defer: !committing });
       }
     };
-    dateFromInput.addEventListener('input', () => handleFromInput(false));
+    dateFromInput.addEventListener('input', () => handleFromInput(false, false));
     dateFromInput.addEventListener('change', () => {
-      handleFromInput(true);
+      handleFromInput(true, true);
       syncDateControlsUI();
     });
     dateFromInput.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') { handleFromInput(true); dateFromInput.blur(); }
+      if (ev.key === 'Enter') { handleFromInput(true, true); dateFromInput.blur(); }
     });
   }
 
   if (dateToInput) {
-    const handleToInput = (shouldFit) => {
+    const handleToInput = (shouldFit, committing) => {
       const val = (dateToInput.value || '').trim();
       if (!val) {
-        setDateRange(timelineStart, null, { anchor: 'to', fit: shouldFit });
+        setDateRange(timelineStart, null, { anchor: 'to', fit: shouldFit, defer: !committing });
       } else if (isValidIsoDate(val)) {
-        setDateRange(timelineStart, val, { anchor: 'to', fit: shouldFit });
+        if (!committing && (val < '1000-01-01' || (timelineStart && val < timelineStart))) return;
+        setDateRange(timelineStart, val, { anchor: 'to', fit: shouldFit, defer: !committing });
       }
     };
-    dateToInput.addEventListener('input', () => handleToInput(false));
+    dateToInput.addEventListener('input', () => handleToInput(false, false));
     dateToInput.addEventListener('change', () => {
-      handleToInput(true);
+      handleToInput(true, true);
       syncDateControlsUI();
     });
     dateToInput.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') { handleToInput(true); dateToInput.blur(); }
+      if (ev.key === 'Enter') { handleToInput(true, true); dateToInput.blur(); }
     });
   }
 

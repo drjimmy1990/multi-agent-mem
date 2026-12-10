@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 
 from .graph import build_graph_payload, read_transcript_safe, search_graph
 from .graph_docs import render_docs_html
+from .graph_orbit import render_orbit_html
 from .graph_ui import VALID_LAYOUTS, VALID_SKINS, render_graph_html
 from .summarizer import (
     DEFAULT_AGY_MODEL,
@@ -179,7 +180,26 @@ def create_graph_server(
         def _reject_write(self) -> None:
             self._send_json(HTTPStatus.METHOD_NOT_ALLOWED, {"error": "Read-only server: GET only"})
 
+        def _host_allowed(self) -> bool:
+            """Refuse DNS-rebinding requests: the Host header must name a loopback address."""
+            raw = (self.headers.get("Host") or "").strip().lower()
+            if not raw:
+                return True  # HTTP/1.0 clients without Host cannot come from a rebinding browser page
+            if raw.startswith("["):
+                hostname = raw[1 : raw.find("]")] if "]" in raw else raw
+            elif raw.count(":") == 1:
+                hostname = raw.rsplit(":", 1)[0]
+            else:
+                hostname = raw
+            return hostname in LOOPBACK_HOSTS
+
+        def _reject_host(self) -> None:
+            self._send_json(HTTPStatus.FORBIDDEN, {"error": "Host not allowed: Memory Graph Explorer only answers loopback hosts"})
+
         def do_POST(self) -> None:
+            if not self._host_allowed():
+                self._reject_host()
+                return
             parsed = urlparse(self.path)
             if not allow_sync or parsed.path != "/api/sync":
                 self._reject_write()
@@ -194,11 +214,12 @@ def create_graph_server(
                 if orig_host not in ("127.0.0.1", "localhost", "::1"):
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Cross-origin sync rejected"})
                     return
-            if not sync_lock.acquire(blocking=False):
-                self._send_json(HTTPStatus.CONFLICT, {"error": "Sync already in progress", "status": _snapshot_sync_state()})
+            # Parse the request fully BEFORE taking the sync lock, so a malformed request can never leave it held.
+            try:
+                content_len = int(self.headers.get("Content-Length") or "0")
+            except ValueError:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length"})
                 return
-
-            content_len = int(self.headers.get("Content-Length") or "0")
             scan_stores = False
             per_project: int | None = None
             limit: int | None = None
@@ -207,6 +228,7 @@ def create_graph_server(
             gemini_model = DEFAULT_GEMINI_API_MODEL
             max_summarize = 5
             async_job = False
+            retry_failed = False
             if 0 < content_len <= 8192:
                 raw_body = self.rfile.read(content_len)
                 try:
@@ -224,8 +246,13 @@ def create_graph_server(
                         if ms is not None:
                             max_summarize = ms
                         async_job = bool(body_obj.get("async_job", False))
+                        retry_failed = bool(body_obj.get("retry_failed", False))
                 except Exception:
                     pass
+
+            if not sync_lock.acquire(blocking=False):
+                self._send_json(HTTPStatus.CONFLICT, {"error": "Sync already in progress", "status": _snapshot_sync_state()})
+                return
 
             job_id = secrets.token_hex(8)
             with sync_state_lock:
@@ -256,6 +283,7 @@ def create_graph_server(
                         agy_model=agy_model,
                         gemini_model=gemini_model,
                         max_summarize=max_summarize,
+                        retry_failed=retry_failed,
                         publish=True,
                         sync_kg=True,
                         export_offline=False,
@@ -288,7 +316,14 @@ def create_graph_server(
                     except Exception:
                         pass
 
-                threading.Thread(target=_bg_worker, name=f"sync-{job_id}", daemon=True).start()
+                try:
+                    threading.Thread(target=_bg_worker, name=f"sync-{job_id}", daemon=True).start()
+                except Exception as exc:  # pragma: no cover - thread exhaustion guard
+                    with sync_state_lock:
+                        sync_state.update({"running": False, "stage": "error", "finished_at": utc_now_iso(), "error": str(exc)})
+                    sync_lock.release()
+                    self._send_json(500, {"ok": False, "error": f"Could not start sync worker: {exc}"})
+                    return
                 self._send_json(
                     HTTPStatus.ACCEPTED,
                     {
@@ -311,6 +346,9 @@ def create_graph_server(
         do_PATCH = _reject_write
 
         def do_GET(self) -> None:
+            if not self._host_allowed():
+                self._reject_host()
+                return
             parsed = urlparse(self.path)
             path = parsed.path
             qs = parse_qs(parsed.query, keep_blank_values=False)
@@ -338,6 +376,17 @@ def create_graph_server(
             if path in ("/docs", "/docs.html"):
                 docs_html = render_docs_html(mode="live", explorer_href="/")
                 self._send_bytes(200, "text/html; charset=utf-8", docs_html.encode("utf-8"))
+                return
+
+            if path in ("/orbit", "/orbit.html"):
+                payload = build_graph_payload(
+                    config,
+                    include_pilot=include_pilot,
+                    palace_dir=palace_dir,
+                    query_mempalace=query_mempalace,
+                )
+                orbit_html = render_orbit_html(payload, mode="live", explorer_href="/")
+                self._send_bytes(200, "text/html; charset=utf-8", orbit_html.encode("utf-8"))
                 return
 
             if path in ("/showcase", "/showcase.html") and render_showcase_html is not None:
@@ -438,7 +487,7 @@ def serve_graph(
     mode_lbl = "loopback + sync" if allow_sync else "read-only"
     print(f"Memory Graph Explorer ({mode_lbl}) serving at {url}", flush=True)
     print(f"  skin={default_skin} layout={default_layout} include_pilot={include_pilot}", flush=True)
-    apis = "/docs  /api/graph  /api/search?q=...  /api/transcript?key=..." + ("  POST /api/sync" if allow_sync else "")
+    apis = "/docs  /orbit  /api/graph  /api/search?q=...  /api/transcript?key=..." + ("  POST /api/sync" if allow_sync else "")
     print(f"  APIs: {apis}", flush=True)
     print("  Press Ctrl+C to stop.", flush=True)
     if open_browser:

@@ -45,7 +45,23 @@ def install(path, rules):
             pending.unlink(missing_ok=True)
 
 
-if __name__ == "__main__":
+USAGE = "usage: install_rules.py RULES_FILE [RULES_FILE ...]\n  Install or refresh the shared-memory rules block in each RULES_FILE (e.g. ~/.claude/CLAUDE.md)."
+
+
+def main(argv):
+    if not argv or any(arg in ("-h", "--help") for arg in argv):
+        print(USAGE)
+        return 0 if argv else 2
+    flags = [arg for arg in argv if arg.startswith("-")]
+    if flags:
+        # Never treat an option as a file name: `install_rules.py --help` used to create a file called "--help".
+        print(f"install_rules.py: unknown option(s): {' '.join(flags)}\n{USAGE}", file=sys.stderr)
+        return 2
     rules = Path(__file__).with_name("GLOBAL-RULES.md").read_text(encoding="utf-8")
-    for destination in sys.argv[1:]:
+    for destination in argv:
         install(Path(destination), rules)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

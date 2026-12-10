@@ -1197,6 +1197,157 @@ class TestSessionArchive(unittest.TestCase):
         assert r3 is not None
         self.assertEqual(r3["status"], "failed")
 
+    def test_10_server_host_check_sync_lock_and_orbit_route(self) -> None:
+        import http.client
+
+        palace_dir, _ag_key, raw_sentinel = self._seed_graph_fixtures()
+        server = create_graph_server(
+            self.config,
+            host="127.0.0.1",
+            port=0,
+            palace_dir=palace_dir,
+            query_mempalace=False,
+            allow_sync=True,
+        )
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def _raw(method: str, path: str, headers: dict[str, str]) -> tuple[int, bytes]:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            try:
+                conn.putrequest(method, path, skip_host="Host" in headers, skip_accept_encoding=True)
+                for k, v in headers.items():
+                    conn.putheader(k, v)
+                conn.endheaders()
+                resp = conn.getresponse()
+                return resp.status, resp.read()
+            finally:
+                conn.close()
+
+        try:
+            # DNS rebinding: a foreign Host header is refused on every route; loopback names are served
+            for path in ("/", "/api/graph", "/orbit", "/api/sync/status"):
+                status, _ = _raw("GET", path, {"Host": f"evil.example:{port}"})
+                self.assertEqual(status, 403, path)
+            for host in (f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"):
+                status, _ = _raw("GET", "/api/graph", {"Host": host})
+                self.assertEqual(status, 200, host)
+
+            status, body = _raw("GET", "/", {"Host": f"127.0.0.1:{port}"})
+            self.assertEqual(status, 200)
+            page = body.decode("utf-8")
+            token_m = re.search(r'"syncToken":"([^"]+)"', page)
+            assert token_m is not None
+            token = token_m.group(1)
+            # Embedded JSON never carries a raw "<" (so "<!--" + "<script" cannot break the page)
+            for blob in re.findall(r'<script id="(?:boot-config|graph-data)" type="application/json">(.*?)</script>', page, re.S):
+                self.assertNotIn("<", blob)
+                json.loads(blob)
+            self.assertIn('id="btn-orbit"', page)
+
+            # A malformed Content-Length is rejected BEFORE the sync lock is taken: no 409 lock-out afterwards
+            for _ in range(2):
+                status, _ = _raw("POST", "/api/sync", {"Host": f"127.0.0.1:{port}", "X-Sync-Token": token, "Content-Length": "abc"})
+                self.assertEqual(status, 400)
+            status, body = _raw("GET", "/api/sync/status", {"Host": f"127.0.0.1:{port}"})
+            self.assertEqual(status, 200)
+            self.assertFalse(json.loads(body)["running"])
+
+            # /orbit: self-contained, real data only, no transcript text, no sync token
+            status, body = _raw("GET", "/orbit", {"Host": f"127.0.0.1:{port}"})
+            self.assertEqual(status, 200)
+            orbit = body.decode("utf-8")
+            self.assertIsNone(re.search(r"<(?:script|link)\b[^>]+https?://", orbit, re.I))
+            self.assertNotIn(raw_sentinel, orbit)
+            self.assertNotIn(token, orbit)
+            self.assertNotIn("__ORBIT_DATA__", orbit)
+            self.assertNotIn("makeDemo", orbit)
+            self.assertNotIn("abstractSats", orbit)
+            data_m = re.search(r'<script id="orbit-data" type="application/json">(.*?)</script>', orbit, re.S)
+            assert data_m is not None
+            self.assertNotIn("<", data_m.group(1))
+            odata = json.loads(data_m.group(1))
+            kinds = {n["kind"] for n in odata["nodes"]}
+            self.assertIn("wing", kinds)
+            self.assertIn("session", kinds)
+            self.assertTrue(kinds <= {"wing", "session", "decision", "handoff", "entity"})
+            ids = {n["id"] for n in odata["nodes"]}
+            self.assertTrue(all(e["s"] in ids and e["t"] in ids for e in odata["edges"]))
+            self.assertFalse(any("summary" in n or "excerpts" in n for n in odata["nodes"]))
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_11_safe_embed_and_agy_command_line_budget(self) -> None:
+        from unittest.mock import patch
+        from archiver.graph_ui import _safe_embed_json
+        from archiver import summarizer as sm
+
+        tricky = {"label": "<!--<script>alert(1)</script> & \u2028"}
+        embedded = _safe_embed_json(tricky)
+        for ch in ("<", ">", "&", "\u2028"):
+            self.assertNotIn(ch, embedded)
+        self.assertEqual(json.loads(embedded), tricky)
+
+        # An oversized prompt is refused before agy is ever launched
+        with patch.object(sm, "resolve_agy_binary", return_value="C:/fake/agy.exe"), patch.object(sm.subprocess, "run") as m_run:
+            with self.assertRaises(sm.AgyPromptTooLongError) as ctx:
+                sm._agy_print_json(prompt="x" * 40_000, schema_obj={"type": "object"})
+            m_run.assert_not_called()
+        self.assertTrue(sm.is_agy_prompt_too_long(str(ctx.exception)))
+        self.assertFalse(sm.is_agy_prompt_too_long("agy quota exceeded"))
+
+        # Batches are packed by size so each one fits on a single Windows command line
+        row = {"session_key": "codex_x", "source": "codex", "source_title": "t"}
+        big_turns = [{"role": "user" if i % 2 == 0 else "assistant", "text": ("word " * 700), "time": "2026-12-01T00:00:00Z"} for i in range(40)]
+        small_turns = [{"role": "user", "text": "hi", "time": "2026-12-01T00:00:00Z"}]
+        batches = sm.pack_agy_batches([(row, big_turns)] * 5 + [(row, small_turns)] * 3, max_items=5)
+        self.assertGreater(len(batches), 2)
+        for batch in batches:
+            self.assertLessEqual(len(batch), 5)
+            size = sum(sm._cmdline_chars(json.dumps(sm.build_worker_item(r, t, max_excerpts=20)[0], ensure_ascii=False, indent=2)) for r, t in batch)
+            if len(batch) > 1:
+                self.assertLessEqual(size, sm.AGY_BATCH_PROMPT_BUDGET)
+
+    def test_12_failed_sessions_only_retried_on_request(self) -> None:
+        from unittest.mock import patch
+        from archiver.sync_ops import run_sync
+
+        run_import(self.config, projects=[self.TEST_WING], summarizer_mode="none", publish=False)
+        with ArchiveDB(self.config.db_path) as db:
+            pending = db.query_sessions(statuses=["normalized"], include_subagents=True)
+            self.assertGreaterEqual(len(pending), 3)
+            for row in pending:
+                db.update_fields(row["session_key"], status="failed", last_error="earlier failure")
+
+        common = dict(projects=[self.TEST_WING], scan_stores=False, summarizer="gemini-api", gemini_api_key="test-key-only",
+                      max_summarize=10, publish=False, sync_kg=False, query_mempalace=False)
+        with patch("archiver.summarizer._gemini_api_chat_json", side_effect=RuntimeError("still failing")) as m_gem:
+            res = run_sync(self.config, **common)
+            self.assertEqual(res["summarize"]["pending_found"], 0)
+            self.assertEqual(m_gem.call_count, 0)
+            res_retry = run_sync(self.config, retry_failed=True, **common)
+            self.assertGreaterEqual(res_retry["summarize"]["pending_found"], 3)
+            self.assertGreaterEqual(m_gem.call_count, 3)
+
+    def test_13_install_rules_never_treats_options_as_files(self) -> None:
+        import subprocess
+
+        script = ARCHIVE_DIR.parent / "memory-kit" / "install_rules.py"
+        work = self.tmp / "rules"
+        work.mkdir()
+        res = subprocess.run([sys.executable, str(script), "--help"], cwd=work, capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0)
+        self.assertIn("usage", res.stdout)
+        res_bad = subprocess.run([sys.executable, str(script), "--force", "x.md"], cwd=work, capture_output=True, text=True)
+        self.assertEqual(res_bad.returncode, 2)
+        self.assertEqual(list(work.iterdir()), [])
+        target = work / "CLAUDE.md"
+        res_ok = subprocess.run([sys.executable, str(script), str(target)], cwd=work, capture_output=True, text=True)
+        self.assertEqual(res_ok.returncode, 0, res_ok.stderr)
+        self.assertIn("shared-agent-memory:start", target.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -19,7 +19,9 @@ from .summarizer import (
     DEFAULT_AGY_MODEL,
     DEFAULT_GEMINI_API_MODEL,
     VALID_SYNC_SUMMARIZERS,
+    is_agy_prompt_too_long,
     load_schema,
+    pack_agy_batches,
     summarize_batch_with_agy,
     summarize_with_auto,
     summarize_with_gemini_api,
@@ -52,9 +54,14 @@ def _summarize_pending_sessions(
     projects: list[str] | None,
     agy_bin: str | None = None,
     gemini_api_key: str | None = None,
+    retry_failed: bool = False,
     progress_cb: Callable[[dict[str, Any]], None] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
-    """Summarize pending normalized/failed sessions using Priority 1 `agy` (Hydrogen) -> Priority 2 `gemini-api`."""
+    """Summarize pending sessions using Priority 1 `agy` (Hydrogen) -> Priority 2 `gemini-api`.
+
+    Sessions whose summary already failed are only retried when ``retry_failed`` is set, so a
+    session that always fails is not re-sent to a cloud model on every sync.
+    """
     stats: dict[str, Any] = {
         "mode": summarizer,
         "agy_model": agy_model,
@@ -77,7 +84,7 @@ def _summarize_pending_sessions(
         rows = db.query_sessions(
             sources=sources,
             projects=projects,
-            statuses=["normalized", "failed"],
+            statuses=["normalized", "failed"] if retry_failed else ["normalized"],
             include_subagents=True,
         )
         eligible: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
@@ -121,12 +128,15 @@ def _summarize_pending_sessions(
                     }
                 )
 
-        # Batch up to 5 sessions per `agy` call to amortize CLI bootstrap time (~6s/session vs ~25s/session)
-        chunk_size = 5
+        # Batch up to 5 sessions per `agy` call to amortize CLI bootstrap time (~6s/session vs ~25s/session),
+        # packed so each batch prompt still fits on one Windows command line.
+        if summarizer in ("auto", "agy"):
+            chunks = pack_agy_batches(eligible, max_items=5)
+        else:
+            chunks = [eligible[i : i + 5] for i in range(0, total, 5)]
         agy_unavailable_reason: str | None = None
 
-        for offset in range(0, total, chunk_size):
-            chunk = eligible[offset : offset + chunk_size]
+        for chunk in chunks:
             completed_keys: set[str] = set()
 
             if summarizer in ("auto", "agy") and len(chunk) > 1 and agy_unavailable_reason is None:
@@ -160,11 +170,9 @@ def _summarize_pending_sessions(
                         stats["via_agy"] += 1
                         done += 1
                 except Exception as exc:
-                    agy_unavailable_reason = str(exc)
-                    if summarizer == "agy":
-                        warnings.append(f"agy batch failed ({agy_model}): {exc}")
-                    else:
-                        warnings.append(f"agy fallback to Gemini API ({gemini_model}): {exc}")
+                    # A failed batch is not proof agy is down: retry these sessions one by one, and only
+                    # a failed single-session agy call (below) switches the rest of the run to Gemini.
+                    warnings.append(f"agy batch failed ({agy_model}), retrying sessions one at a time: {exc}")
 
             for row, turns in chunk:
                 skey = row["session_key"]
@@ -194,7 +202,10 @@ def _summarize_pending_sessions(
                             agy_bin=agy_bin,
                             gemini_api_key=gemini_api_key,
                         )
-                        if fb_reason and agy_unavailable_reason is None:
+                        if fb_reason and is_agy_prompt_too_long(fb_reason):
+                            # One oversized session is not proof agy is down: keep using agy for the rest.
+                            warnings.append(f"{skey} too long for agy; summarized via Gemini API ({gemini_model})")
+                        elif fb_reason and agy_unavailable_reason is None:
                             agy_unavailable_reason = fb_reason
                             warnings.append(f"agy fallback to Gemini API ({gemini_model}): {fb_reason}")
 
@@ -238,6 +249,7 @@ def run_sync(
     max_summarize: int = 10,
     agy_bin: str | None = None,
     gemini_api_key: str | None = None,
+    retry_failed: bool = False,
     publish: bool = True,
     sync_kg: bool = True,
     export_offline: bool = False,
@@ -294,6 +306,7 @@ def run_sync(
         projects=target_projects,
         agy_bin=agy_bin,
         gemini_api_key=gemini_api_key,
+        retry_failed=retry_failed,
         progress_cb=progress_cb,
     )
     warnings.extend(sum_warnings)

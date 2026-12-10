@@ -391,6 +391,7 @@ def main(argv: list[str] | None = None) -> int:
     p_sync.add_argument("--agy-model", default=DEFAULT_AGY_MODEL, help=f"Antigravity CLI model for agy/auto (default: {DEFAULT_AGY_MODEL})")
     p_sync.add_argument("--gemini-model", default=DEFAULT_GEMINI_API_MODEL, help=f"Gemini API fallback model (default: {DEFAULT_GEMINI_API_MODEL})")
     p_sync.add_argument("--max-summarize", type=int, default=10, help="Max pending sessions to summarize in one sync run (default: 10)")
+    p_sync.add_argument("--retry-failed", action="store_true", help="Also retry sessions whose earlier summary attempt failed (off by default, so failures are not re-sent to a cloud model on every sync)")
     p_sync.add_argument("--export-graph", action="store_true", help="Also refresh offline archive/graph.html + graph-docs.html")
     p_sync.add_argument("--include-pilot", action="store_true", help="Include archive_pilot wing when exporting offline graph")
     p_sync.add_argument("--palace-dir", help="Override MemPalace directory (default: <workspace>/palace)")
@@ -572,6 +573,7 @@ def main(argv: list[str] | None = None) -> int:
             agy_model=args.agy_model,
             gemini_model=args.gemini_model,
             max_summarize=args.max_summarize,
+            retry_failed=args.retry_failed,
             publish=True,
             sync_kg=True,
             export_offline=args.export_graph,
