@@ -204,8 +204,3 @@ def connect_sqlite_ro(db_path: Path, timeout: float = 15.0) -> Iterator[sqlite3.
             mem.close()
     finally:
         conn.close()
-
-
-def has_live_wal(db_path: Path) -> bool:
-    wal = Path(str(db_path) + "-wal")
-    return wal.exists() and wal.stat().st_size > 0

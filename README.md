@@ -253,7 +253,8 @@ multi-agent-mem/
 │       │   └── orbit.css             # Memory Orbit styles
 │       ├── graph_orbit.py            # Memory Orbit (/orbit) page shell & renderer (inlines static/orbit.*)
 │       ├── graph_docs.py             # Zero-CDN bilingual (English + Arabic) visual guide (/docs)
-│       └── graph_server.py           # Offline HTML exporter & loopback HTTP server (+ CSRF sync)
+│       ├── graph_export.py           # Offline HTML exporter (writes graph.html + graph-docs.html)
+│       └── graph_server.py           # Loopback HTTP server (+ CSRF-protected sync)
 └── memory-kit/
     ├── Setup-Memory.ps1              # Automated Windows MemPalace + EmbeddingGemma installer
     ├── Start-Memory.ps1              # Configurable offline MemPalace server launcher
@@ -272,4 +273,10 @@ Run the isolated automated test suite (covers secret redaction, all 5 store adap
 
 ```powershell
 .\.venv\Scripts\python.exe .\archive\test_session_archive.py
+```
+
+The suite talks to an in-memory MemPalace stand-in by default, so it needs no running daemon and finishes in about 15 seconds. To run it against the live MemPalace on `127.0.0.1:8765` instead (it only writes to the throwaway wing `test_archive_verify_isolated` and cleans it up):
+
+```powershell
+$env:MEMPALACE_LIVE_TESTS = "1"; .\.venv\Scripts\python.exe .\archive\test_session_archive.py; Remove-Item Env:MEMPALACE_LIVE_TESTS
 ```

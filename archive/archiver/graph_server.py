@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 
 from .graph import build_graph_payload, read_transcript_safe, search_graph
 from .graph_docs import render_docs_html
+from .graph_export import export_graph_html  # noqa: F401  (re-exported: session_archive and tests import it from here)
 from .graph_orbit import render_orbit_html
 from .graph_ui import VALID_LAYOUTS, VALID_SKINS, render_graph_html
 from .summarizer import (
@@ -29,70 +30,11 @@ try:
 except ImportError:  # Optional local-only showcase module
     render_showcase_html = None  # type: ignore[assignment]
 from .pipeline import ArchiveConfig
-from .utils import write_text_atomic
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 # A Host header is "name[:port]" or "[ipv6][:port]" and nothing else (RFC 9110 section 7.2).
 _HOST_HEADER_RE = re.compile(r"^(?:\[(?P<v6>[0-9a-f:.]+)\]|(?P<name>[^\[\]:]+))(?::(?P<port>[0-9]{1,5}))?$")
 MAX_SYNC_BODY_BYTES = 8192
-
-
-def export_graph_html(
-    config: ArchiveConfig,
-    *,
-    output_path: Path | None = None,
-    projects: list[str] | None = None,
-    sources: list[str] | None = None,
-    include_pilot: bool = False,
-    default_skin: str = "nebula",
-    default_layout: str = "force3d",
-    palace_dir: Path | None = None,
-    query_mempalace: bool = True,
-) -> dict[str, Any]:
-    """Generate a 100% self-contained offline HTML graph explorer file."""
-    if default_skin not in VALID_SKINS:
-        raise ValueError(f"Unsupported skin: {default_skin}. Choose from {VALID_SKINS}")
-    if default_layout not in VALID_LAYOUTS:
-        raise ValueError(f"Unsupported layout: {default_layout}. Choose from {VALID_LAYOUTS}")
-
-    out_file = (output_path or (config.archive_root / "graph.html")).resolve()
-    docs_file = out_file.with_name(f"{out_file.stem}-docs.html")
-    payload = build_graph_payload(
-        config,
-        projects=projects,
-        sources=sources,
-        include_pilot=include_pilot,
-        palace_dir=palace_dir,
-        query_mempalace=query_mempalace,
-    )
-    html = render_graph_html(
-        payload,
-        mode="offline",
-        default_skin=default_skin,
-        default_layout=default_layout,
-        docs_href=docs_file.name,
-    )
-    docs_html = render_docs_html(
-        mode="offline",
-        explorer_href=out_file.name,
-    )
-    write_text_atomic(out_file, html)
-    write_text_atomic(docs_file, docs_html)
-    return {
-        "output": str(out_file),
-        "docs_output": str(docs_file),
-        "bytes": len(html.encode("utf-8")),
-        "docs_bytes": len(docs_html.encode("utf-8")),
-        "default_skin": default_skin,
-        "default_layout": default_layout,
-        "include_pilot": include_pilot,
-        "mempalace_available": payload["mempalace_available"],
-        "counts": payload["counts"],
-        "date_range": {
-            "min": payload["date_range"]["min"],
-            "max": payload["date_range"]["max"],
-        },
-    }
 
 
 def create_graph_server(

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .db import ArchiveDB
+from .graph_export import export_graph_html
 from .kg_sync import sync_knowledge_graph
 from .pipeline import (
     ArchiveConfig,
@@ -368,8 +369,6 @@ def run_sync(
     export_res: dict[str, Any] | None = None
     if export_offline:
         _emit_stage("export", "Refreshing offline Graph Explorer & Docs HTML…")
-        from .graph_server import export_graph_html
-
         export_res = export_graph_html(
             config,
             include_pilot=include_pilot,
