@@ -248,8 +248,10 @@ multi-agent-mem/
 │       ├── graph_ui.py               # Explorer page shell & renderer (inlines static/ into one zero-CDN page)
 │       ├── static/
 │       │   ├── explorer.js           # Explorer UI code: 8 skins x 8 layouts, Canvas2D (edit the UI here)
-│       │   └── explorer.css          # Explorer styles
-│       ├── graph_orbit.py            # Memory Orbit view (/orbit), self-contained module
+│       │   ├── explorer.css          # Explorer styles
+│       │   ├── orbit.js              # Memory Orbit UI code (edit the Orbit view here)
+│       │   └── orbit.css             # Memory Orbit styles
+│       ├── graph_orbit.py            # Memory Orbit (/orbit) page shell & renderer (inlines static/orbit.*)
 │       ├── graph_docs.py             # Zero-CDN bilingual (English + Arabic) visual guide (/docs)
 │       └── graph_server.py           # Offline HTML exporter & loopback HTTP server (+ CSRF sync)
 └── memory-kit/
