@@ -157,7 +157,7 @@ _ORBIT_TEMPLATE = r"""<!DOCTYPE html>
   <span><i class="sw sw-d"></i>Decision / handoff</span>
   <span><i class="sw sw-r"></i><span id="legend-accent">Recent activity</span></span>
 </div>
-<div class="hint">drag to spin · scroll to zoom · click to focus · B brain</div>
+<div class="hint">drag to spin · scroll to zoom · click to focus · double-click to open · B brain</div>
 <div class="empty" id="empty" hidden>No projects in the archive yet. Run Sync from the Explorer, then reload this page.</div>
 <div class="tip" id="tip" role="tooltip"><div class="k"></div><div class="t" dir="auto"></div><div class="m" dir="auto"></div></div>
 

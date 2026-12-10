@@ -302,14 +302,31 @@ fg.addEventListener('pointermove', e => {
   const dx = e.clientX - drag.lastX; drag.lastX = e.clientX; drag.total += Math.abs(dx);
   if (drag.total > 4) { fg.classList.add('is-drag'); spinV = dx * 0.0035 / cam.z; spin += spinV; }
 });
+// The first click of a double-click already focuses and zooms, so the node has moved by the second
+// click: remember what the first click hit and let the double-click open that.
+let firstClick = { node: null, at: -1e9 };
 fg.addEventListener('pointerup', e => {
   const wasClick = drag.total <= 4; drag.active = false; fg.classList.remove('is-drag');
   if (!wasClick) return;
   const h = pick(e.clientX, e.clientY);
+  if (e.timeStamp - firstClick.at > 500) firstClick = { node: h ? h.node : null, at: e.timeStamp };
   if (h && h.node !== BRAIN_NODE) { focus = h.sat || h.kid || h.body; cam.tz = Math.max(cam.tz, 1.9); }
   else if (focus || cam.tz !== 1) actions.reset();
 });
+// Touch: when the browser takes over a gesture it sends pointercancel and no pointerup; without
+// this the drag stayed "active" forever (hover dead, spin glued to the finger).
+function endDrag() { drag.active = false; fg.classList.remove('is-drag'); }
+fg.addEventListener('pointercancel', endDrag);
+fg.addEventListener('lostpointercapture', endDrag);
 fg.addEventListener('pointerleave', () => { mouse.inside = false; });
+// Double-click a node to open it in the Graph Explorer, which selects it from #node=<id>.
+fg.addEventListener('dblclick', e => {
+  const node = e.timeStamp - firstClick.at < 800 ? firstClick.node : (pick(e.clientX, e.clientY) || {}).node;
+  if (!node || node === BRAIN_NODE || !BOOT.explorerHref) return;
+  const url = new URL(BOOT.explorerHref, location.href);
+  url.hash = 'node=' + encodeURIComponent(node.id);
+  location.href = url.href;
+});
 fg.addEventListener('wheel', e => {
   e.preventDefault();
   const wx = (e.clientX - W / 2) / cam.tz + cam.tx, wy = (e.clientY - H / 2) / cam.tz + cam.ty;
@@ -436,7 +453,7 @@ function frame(now) {
   if (!state.paused) simT += dt;
   if (!drag.active) { spin += spinV; spinV *= 0.94; }
   const intro = reduceMotion ? 1 : Math.min(1, (now - t0) / 1900), ie = 1 - Math.pow(1 - intro, 3);
-  const t = state.paused ? simT : now / 1000;
+  const t = simT;   // one clock for pulses and orbits: pausing freezes both, playing resumes with no jump
   cx = lerp(cx, cxTarget(), 0.08);
   if (focus) { cam.tx = focus.x; cam.ty = focus.y; }
   heroEl.classList.toggle('is-off', !state.hero || cam.tz > 1.25);   // headline steps aside while zoomed in
