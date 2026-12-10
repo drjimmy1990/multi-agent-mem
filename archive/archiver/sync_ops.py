@@ -132,7 +132,7 @@ def _summarize_pending_sessions(
                 )
 
         # Batch up to 5 sessions per `agy` call to amortize CLI bootstrap time (~6s/session vs ~25s/session),
-        # packed so each batch prompt still fits on one Windows command line.
+        # packed by size (AGY_BATCH_PROMPT_BUDGET); a session too big to share a call is summarized on its own.
         if summarizer in ("auto", "agy"):
             chunks = pack_agy_batches(eligible, max_items=5)
         else:

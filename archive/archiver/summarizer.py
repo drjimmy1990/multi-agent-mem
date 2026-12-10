@@ -7,6 +7,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -29,10 +30,13 @@ VALID_AGY_HYDROGEN_MODELS = (
 )
 VALID_SYNC_SUMMARIZERS = ("auto", "agy", "gemini-api", "none")
 
-# `agy -p` takes the whole prompt as ONE command-line argument, and Windows caps a command line at
-# 32,767 UTF-16 chars. Every agy call must stay under this (with room for flags and quote escaping).
-AGY_MAX_CMDLINE_CHARS = 30_000
-AGY_BATCH_PROMPT_BUDGET = 26_000
+# The prompt goes to agy on stdin (stream-json), so the Windows command-line cap does not apply. These budgets
+# keep each call to a size we have tested (a 138K-char prompt came back complete and schema-valid).
+AGY_MAX_PROMPT_CHARS = 150_000  # hard cap for one agy call; callers split anything bigger
+AGY_PROMPT_BUDGET = 120_000  # a session whose full prompt fits this goes to agy in one call
+AGY_PART_BUDGET = 100_000  # otherwise its turns are split into parts of about this size, then merged
+AGY_BATCH_PROMPT_BUDGET = 80_000  # several small sessions share one call up to this size
+AGY_EVERY_TURN = sys.maxsize  # max_excerpts value that keeps every usable turn (no sampling)
 AGY_PROMPT_TOO_LONG_MARKER = "agy prompt too long"  # every AgyPromptTooLongError message starts with this
 
 
@@ -42,7 +46,7 @@ def is_agy_prompt_too_long(reason: str | None) -> bool:
 
 
 class AgyPromptTooLongError(RuntimeError):
-    """The agy prompt would not fit on one command line; shrink or split it instead of calling agy."""
+    """The prompt is over what one agy call takes (``AGY_MAX_PROMPT_CHARS``); split it instead of calling agy."""
 
 
 # Headless agy runs as a full agent: it has run_command, write_to_file, browser and MCP tools, and with the
@@ -568,12 +572,18 @@ def _agy_print_json(
     agy_bin: str | None = None,
     timeout: int = 180,
 ) -> dict[str, Any]:
-    """Run headless `agy -p --output-format stream-json --json-schema <file>` from an unmapped temp dir.
+    """Run headless agy (stream-json in and out, ``--json-schema <file>``) from an unmapped temp dir.
+
+    The prompt is sent on stdin, so its size is not limited by the Windows command line.
 
     Running inside a fresh TemporaryDirectory prevents `agy` from loading workspace rules/MCPs and
     ensures the summarizer conversation is unmapped and never re-archived in a feedback loop.
     The event stream is watched so agy is stopped if it starts any tool (see ``_run_agy_stream``).
     """
+    if len(prompt) > AGY_MAX_PROMPT_CHARS:
+        raise AgyPromptTooLongError(
+            f"{AGY_PROMPT_TOO_LONG_MARKER} for one agy call ({len(prompt)} > {AGY_MAX_PROMPT_CHARS} chars, model={model})"
+        )
     exe = resolve_agy_binary(agy_bin)
     if not exe:
         raise RuntimeError("Antigravity CLI (agy) binary not found on PATH or %LOCALAPPDATA%\\agy\\bin")
@@ -583,10 +593,10 @@ def _agy_print_json(
         schema_file.write_text(json.dumps(schema_obj, ensure_ascii=False), encoding="utf-8")
         cmd = [
             exe,
-            "-p",
-            prompt,
             "--model",
             model,
+            "--input-format",
+            "stream-json",
             "--output-format",
             "stream-json",
             "--json-schema",
@@ -595,13 +605,41 @@ def _agy_print_json(
             "--print-timeout",
             f"{max(30, int(timeout))}s",
         ]
-        cmd_len = len(subprocess.list2cmdline(cmd))
-        if cmd_len > AGY_MAX_CMDLINE_CHARS:
-            raise AgyPromptTooLongError(
-                f"agy prompt too long for one command line ({cmd_len} > {AGY_MAX_CMDLINE_CHARS} chars, model={model})"
-            )
-        envelope = _run_agy_stream(cmd, cwd=td, hard_timeout=max(40, int(timeout) + 20), model=model)
+        message = {"event": "user", "message": {"role": "user", "content": prompt}}
+        envelope = _run_agy_stream(
+            cmd,
+            cwd=td,
+            hard_timeout=max(40, int(timeout) + 20),
+            model=model,
+            stdin_text=json.dumps(message, ensure_ascii=False) + "\n",
+        )
     return _agy_result_object(envelope, model=model)
+
+
+def _agy_json(obj: Any) -> str:
+    return json.dumps(obj, ensure_ascii=False, indent=2)
+
+
+def _agy_full_item(session_row: dict[str, Any], turns: list[dict[str, Any]]) -> tuple[dict[str, Any], bool, list[str]]:
+    """The redacted worker item with every usable turn (each turn still capped, as for every engine)."""
+    return build_worker_item(session_row, turns, max_excerpts=AGY_EVERY_TURN)
+
+
+def _split_excerpts(excerpts: list[dict[str, Any]], budget_chars: int) -> list[list[dict[str, Any]]]:
+    """Split turn excerpts, in order and on turn boundaries, into parts of at most ~``budget_chars``."""
+    parts: list[list[dict[str, Any]]] = []
+    current: list[dict[str, Any]] = []
+    used = 0
+    for ex in excerpts:
+        size = len(_agy_json(ex)) + 2
+        if current and used + size > budget_chars:
+            parts.append(current)
+            current, used = [], 0
+        current.append(ex)
+        used += size
+    if current:
+        parts.append(current)
+    return parts
 
 
 def summarize_with_agy(
@@ -611,47 +649,50 @@ def summarize_with_agy(
     model: str = DEFAULT_AGY_MODEL,
     schema: dict[str, Any],
     agy_bin: str | None = None,
-    timeout: int = 180,
+    timeout: int = 300,
 ) -> tuple[dict[str, Any], bool, list[str]]:
-    """Summarize one session using headless Antigravity CLI (`agy -p`) with Hydrogen priority.
+    """Summarize one session with headless agy, reading every usable turn rather than a sample.
 
-    A very long session is retried with fewer excerpts rather than overflowing the command line.
+    A session that fits ``AGY_PROMPT_BUDGET`` goes in one call. A longer one is split on turn boundaries:
+    each part is summarized on its own, then one more call merges the part summaries in order.
     """
     valid_turns = set(range(1, len(turns) + 1))
     has_source_title = bool((session_row.get("source_title") or "").strip())
-    too_long: AgyPromptTooLongError | None = None
-    for max_excerpts in (24, 14, 8):
-        item, redacted, reasons = build_worker_item(session_row, turns, max_excerpts=max_excerpts)
-        prompt = (
-            f"{WORKER_SYSTEM_PROMPT}\n\n"
-            "لخّص الجلسة التالية وأرجع كائن JSON مطابق للمخطط فقط دون استخدام أي أدوات:\n"
-            + json.dumps(item, ensure_ascii=False, indent=2)
-        )
-        try:
-            raw = _agy_print_json(
-                prompt=prompt,
-                schema_obj=schema,
-                model=model,
-                agy_bin=agy_bin,
-                timeout=timeout,
+    item, redacted, reasons = _agy_full_item(session_row, turns)
+    prompt = (
+        f"{WORKER_SYSTEM_PROMPT}\n\n"
+        "لخّص الجلسة التالية وأرجع كائن JSON مطابق للمخطط فقط دون استخدام أي أدوات:\n" + _agy_json(item)
+    )
+    call = {"schema_obj": schema, "model": model, "agy_bin": agy_bin, "timeout": timeout}
+    if len(prompt) <= AGY_PROMPT_BUDGET:
+        raw = _agy_print_json(prompt=prompt, **call)
+    else:
+        header = {k: v for k, v in item.items() if k != "excerpts"}
+        parts = _split_excerpts(item["excerpts"], AGY_PART_BUDGET)
+        part_summaries: list[dict[str, Any]] = []
+        for idx, part in enumerate(parts, start=1):
+            part_prompt = (
+                f"{WORKER_SYSTEM_PROMPT}\n\n"
+                f"هذا الجزء {idx} من {len(parts)} من جلسة واحدة طويلة (الرسائل بالترتيب). لخّص ما في هذا الجزء فقط "
+                "بنفس القواعد وأرقام الرسائل كما هي، وأرجع كائن JSON مطابق للمخطط فقط دون استخدام أي أدوات:\n"
+                + _agy_json({**header, "part": f"{idx}/{len(parts)}", "excerpts": part})
             )
-        except AgyPromptTooLongError as exc:
-            too_long = exc
-            continue
-        normalized = normalize_and_validate_summary(
-            raw,
-            expected_session_key=session_row["session_key"],
-            has_source_title=has_source_title,
-            valid_turn_numbers=valid_turns,
-            schema=schema,
+            part_summaries.append(_agy_print_json(prompt=part_prompt, **call))
+        merge_prompt = (
+            f"{WORKER_SYSTEM_PROMPT}\n\n"
+            "ادمج ملخصات الأجزاء التالية (مرتبة زمنياً) في ملخص جلسة نهائي واحد مطابق للمخطط. النتائج والتصحيحات "
+            "اللاحقة تلغي ما يخالفها قبلها، واحتفظ بأرقام الرسائل كما وردت، دون استخدام أي أدوات:\n"
+            + _agy_json({**header, "parts": len(parts), "part_summaries": part_summaries})
         )
-        return normalized, redacted, reasons
-    raise too_long or AgyPromptTooLongError("agy prompt too long for one command line")
-
-
-def _cmdline_chars(text: str) -> int:
-    """Upper bound on the characters `text` takes once subprocess.list2cmdline escapes it."""
-    return len(text) + text.count('"') + text.count("\\")
+        raw = _agy_print_json(prompt=merge_prompt, **call)
+    normalized = normalize_and_validate_summary(
+        raw,
+        expected_session_key=session_row["session_key"],
+        has_source_title=has_source_title,
+        valid_turn_numbers=valid_turns,
+        schema=schema,
+    )
+    return normalized, redacted, reasons
 
 
 def pack_agy_batches(
@@ -660,16 +701,17 @@ def pack_agy_batches(
     max_items: int = 5,
     budget_chars: int = AGY_BATCH_PROMPT_BUDGET,
 ) -> list[list[tuple[dict[str, Any], list[dict[str, Any]]]]]:
-    """Group sessions into agy batches (≤ ``max_items``) whose combined prompt fits one command line.
+    """Group sessions into agy batches (≤ ``max_items``) whose combined full items fit ``budget_chars``.
 
-    Uses the same excerpt cap as ``summarize_batch_with_agy`` (20) so the estimate matches the real prompt.
+    A session too big to share a call ends up alone in its batch and is summarized (and split if needed)
+    by ``summarize_with_agy``. Sizes use the same full items as ``summarize_batch_with_agy``.
     """
     batches: list[list[tuple[dict[str, Any], list[dict[str, Any]]]]] = []
     current: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
     used = 0
     for row, turns in entries:
-        item, _, _ = build_worker_item(row, turns, max_excerpts=20)
-        size = _cmdline_chars(json.dumps(item, ensure_ascii=False, indent=2))
+        item, _, _ = _agy_full_item(row, turns)
+        size = len(_agy_json(item))
         if current and (len(current) >= max_items or used + size > budget_chars):
             batches.append(current)
             current, used = [], 0
@@ -686,9 +728,9 @@ def summarize_batch_with_agy(
     model: str = DEFAULT_AGY_MODEL,
     schema: dict[str, Any],
     agy_bin: str | None = None,
-    timeout: int = 240,
+    timeout: int = 300,
 ) -> dict[str, tuple[dict[str, Any], bool, list[str]]]:
-    """Summarize up to ~5 sessions in ONE headless `agy -p` call to amortize CLI startup latency."""
+    """Summarize up to ~5 sessions, every usable turn of each, in ONE agy call to amortize CLI startup latency."""
     if not batch_entries:
         return {}
     if len(batch_entries) == 1:
@@ -707,7 +749,7 @@ def summarize_batch_with_agy(
     items_payload: list[dict[str, Any]] = []
     meta_by_key: dict[str, tuple[dict[str, Any], set[int], bool, list[str]]] = {}
     for row, turns in batch_entries:
-        item, redacted, reasons = build_worker_item(row, turns, max_excerpts=20)
+        item, redacted, reasons = _agy_full_item(row, turns)
         items_payload.append(item)
         meta_by_key[row["session_key"]] = (row, set(range(1, len(turns) + 1)), redacted, reasons)
 

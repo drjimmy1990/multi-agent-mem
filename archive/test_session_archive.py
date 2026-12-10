@@ -1503,23 +1503,23 @@ class TestSessionArchive(unittest.TestCase):
             self.assertNotIn(ch, embedded)
         self.assertEqual(json.loads(embedded), tricky)
 
-        # An oversized prompt is refused before agy is ever launched
-        with patch.object(sm, "resolve_agy_binary", return_value="C:/fake/agy.exe"), patch.object(sm.subprocess, "run") as m_run:
+        # An over-cap prompt is refused before agy is ever launched (callers split long sessions first)
+        with patch.object(sm, "resolve_agy_binary", return_value="C:/fake/agy.exe"), patch.object(sm.subprocess, "Popen") as m_popen:
             with self.assertRaises(sm.AgyPromptTooLongError) as ctx:
-                sm._agy_print_json(prompt="x" * 40_000, schema_obj={"type": "object"})
-            m_run.assert_not_called()
+                sm._agy_print_json(prompt="x" * (sm.AGY_MAX_PROMPT_CHARS + 1), schema_obj={"type": "object"})
+            m_popen.assert_not_called()
         self.assertTrue(sm.is_agy_prompt_too_long(str(ctx.exception)))
         self.assertFalse(sm.is_agy_prompt_too_long("agy quota exceeded"))
 
-        # Batches are packed by size so each one fits on a single Windows command line
+        # Batches are packed by the size of each session's full (every-turn) item
         row = {"session_key": "codex_x", "source": "codex", "source_title": "t"}
         big_turns = [{"role": "user" if i % 2 == 0 else "assistant", "text": ("word " * 700), "time": "2026-12-01T00:00:00Z"} for i in range(40)]
-        small_turns = [{"role": "user", "text": "hi", "time": "2026-12-01T00:00:00Z"}]
+        small_turns = [{"role": "user", "text": "hi there", "time": "2026-12-01T00:00:00Z"}]
         batches = sm.pack_agy_batches([(row, big_turns)] * 5 + [(row, small_turns)] * 3, max_items=5)
         self.assertGreater(len(batches), 2)
         for batch in batches:
             self.assertLessEqual(len(batch), 5)
-            size = sum(sm._cmdline_chars(json.dumps(sm.build_worker_item(r, t, max_excerpts=20)[0], ensure_ascii=False, indent=2)) for r, t in batch)
+            size = sum(len(json.dumps(sm._agy_full_item(r, t)[0], ensure_ascii=False, indent=2)) for r, t in batch)
             if len(batch) > 1:
                 self.assertLessEqual(size, sm.AGY_BATCH_PROMPT_BUDGET)
 
@@ -1617,9 +1617,13 @@ class TestSessionArchive(unittest.TestCase):
         schema = {"type": "object"}
         ok_summary = {"session_key": "codex_x", "summary": "ok"}
 
-        # 1. A normal run (answer + finish steps) returns the structured output.
-        with _fake_agy_binary(self.tmp, "ok", ok_summary):
-            self.assertEqual(sm._agy_print_json(prompt="لخّص", schema_obj=schema), ok_summary)
+        # 1. A normal run (answer + finish steps) returns the structured output. The prompt goes on stdin,
+        #    so a prompt four times the Windows command-line limit reaches agy whole.
+        with _fake_agy_binary(self.tmp, "ok", ok_summary) as fake:
+            self.assertEqual(sm._agy_print_json(prompt="لخّص " + "x" * 120_000, schema_obj=schema), ok_summary)
+            seen = json.loads(fake["log"].read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual(seen["prompt_chars"], len("لخّص ") + 120_000)
+        self.assertLess(seen["cmdline_chars"], 2_000)
 
         # 2. A tool step, or any step type we do not know, stops the whole process tree before it can act.
         for mode in ("tool", "unknown"):
@@ -1686,6 +1690,46 @@ class TestSessionArchive(unittest.TestCase):
                             publish=False, sync_kg=False, query_mempalace=False)
         self.assertEqual(m_gem2.call_count, 0)
         self.assertEqual((res2["summarize"]["failed"], res2["summarize"]["agy_tool_attempts"]), (1, 1))
+
+    def test_16_agy_reads_every_turn_and_splits_long_sessions(self) -> None:
+        """agy gets every usable turn (not a 24-turn sample); a session over the budget is split, then merged."""
+        from unittest.mock import patch
+        from archiver import summarizer as sm
+
+        schema = sm.load_schema(self.config.schema_path)
+        row = {"session_key": "codex_long", "source": "codex", "source_title": ""}
+
+        def _turns(n: int, width: int) -> list[dict]:
+            return [{"role": "user" if i % 2 == 0 else "assistant", "time": "2026-12-01T00:00:00Z",
+                     "text": f"MARK{i + 1:04d} " + ("سطر عادي في الجلسة " * width)[:width]} for i in range(n)]
+
+        prompts: list[str] = []
+
+        def _fake_agy(*, prompt, schema_obj, model=sm.DEFAULT_AGY_MODEL, agy_bin=None, timeout=300):
+            prompts.append(prompt)
+            return {"session_key": "codex_long", "suggested_title": "عنوان", "summary": f"جزء {len(prompts)}",
+                    "outcomes": [], "decisions": [], "open_items": [], "source_turns": ["1"]}
+
+        # 1. A 60-turn session fits one call, and that call carries every turn.
+        with patch("archiver.summarizer._agy_print_json", side_effect=_fake_agy):
+            sm.summarize_with_agy(row, _turns(60, 300), schema=schema)
+        self.assertEqual(len(prompts), 1)
+        self.assertTrue(all(f"MARK{i:04d}" in prompts[0] for i in range(1, 61)))
+
+        # 2. A session far over the budget is split on turn boundaries: every turn lands in exactly one part,
+        #    each call stays under the hard cap, and a final call merges the part summaries.
+        prompts.clear()
+        n = 420
+        with patch("archiver.summarizer._agy_print_json", side_effect=_fake_agy):
+            out, _, _ = sm.summarize_with_agy(row, _turns(n, 600), schema=schema)
+        parts, merge = prompts[:-1], prompts[-1]
+        self.assertGreaterEqual(len(parts), 3)
+        for i in range(1, n + 1):
+            self.assertEqual(sum(f"MARK{i:04d}" in p for p in parts), 1, i)
+        self.assertTrue(all(len(p) <= sm.AGY_MAX_PROMPT_CHARS for p in prompts))
+        self.assertIn("part_summaries", merge)
+        self.assertNotIn("MARK0001", merge)
+        self.assertEqual(out["session_key"], "codex_long")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
