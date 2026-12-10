@@ -43,6 +43,7 @@
   const syncAgyModelEl = document.getElementById('sync-agy-model');
   const syncMaxSumEl = document.getElementById('sync-max-sum');
   const syncScanStoresEl = document.getElementById('sync-scan-stores');
+  const syncRetryFailedEl = document.getElementById('sync-retry-failed');
   const btnHop = document.getElementById('btn-hop');
   const btnEntities = document.getElementById('btn-entities');
   const btnTasks = document.getElementById('btn-tasks');
@@ -234,6 +235,9 @@
   const MAX_SUMMARIZE_CHOICES = [3, 5, 10, 20]; // must match the <option>s of #sync-max-sum
   const VALID_AGY_MODELS = new Set(['gemini-4-hydrogen-low', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high']);
   const syncPrefs = { ...DEFAULT_SYNC_PREFS };
+  // One-shot and deliberately NOT part of syncPrefs: it is never saved, so a stale "on" can never
+  // re-send failed chats to a cloud summarizer on every later Sync. Cleared once a Sync accepts it.
+  let retryFailedOnce = false;
 
   // Camera state (preserved across skin switches!)
   let rotY = 0.35, rotX = 0.22, targetRotY = 0.35, targetRotX = 0.22;
@@ -5974,6 +5978,20 @@
       if (!hash.project && target.wing && !filterState.wings.has(target.wing)) {
         filterState.wings.add(target.wing);
       }
+      // Reveal the target even when a filter hides its kind, client or status (for example concepts
+      // hidden with E, then double-clicked in Orbit); otherwise the inspector opens on an invisible node.
+      if (!filterState.kinds.has(target.kind)) {
+        filterState.kinds.add(target.kind);
+        syncEntitiesBtn();
+        syncTasksBtn();
+        syncTagsBtn();
+      }
+      const sourceFiltered = target.kind === 'session' || (target.kind === 'decision' && target.origin === 'summary');
+      if (sourceFiltered && target.source && filterState.sources.size > 0) filterState.sources.add(target.source);
+      if (target.kind === 'session' && target.ui_status && !filterState.statuses.has(target.ui_status)
+        && !(target.is_partial && filterState.statuses.has('partial'))) {
+        filterState.statuses.add(target.ui_status);
+      }
       if (hash.open === null && openItemsOnly && !isNodeVisible(target)) {
         setOpenItemsOnly(false, { skipFit: true, skipSave: true });
       }
@@ -7314,6 +7332,11 @@
     if (syncAgyModelEl) syncAgyModelEl.value = syncPrefs.agyModel;
     if (syncMaxSumEl) syncMaxSumEl.value = String(syncPrefs.maxSummarize);
     if (syncScanStoresEl) syncScanStoresEl.checked = Boolean(syncPrefs.scanStores);
+    if (syncPrefs.summarizer === 'none') retryFailedOnce = false; // nothing would be summarized
+    if (syncRetryFailedEl) {
+      syncRetryFailedEl.checked = retryFailedOnce;
+      syncRetryFailedEl.disabled = syncPrefs.summarizer === 'none';
+    }
     const usesAgy = syncPrefs.summarizer === 'auto' || syncPrefs.summarizer === 'agy';
     if (syncAgyModelRow) syncAgyModelRow.style.display = usesAgy ? 'flex' : 'none';
     if (syncEngineBadge) {
@@ -7362,6 +7385,12 @@
     syncScanStoresEl.addEventListener('change', () => {
       syncPrefs.scanStores = Boolean(syncScanStoresEl.checked);
       scheduleSaveState();
+    });
+  }
+  if (syncRetryFailedEl) {
+    syncRetryFailedEl.addEventListener('change', () => {
+      retryFailedOnce = Boolean(syncRetryFailedEl.checked) && syncPrefs.summarizer !== 'none';
+      syncRetryFailedEl.checked = retryFailedOnce;
     });
   }
   syncSyncPrefsUI();
@@ -7457,10 +7486,11 @@
       btnSync.disabled = true;
       btnSync.textContent = '⟳ Syncing…';
     }
+    const retryFailed = retryFailedOnce && syncPrefs.summarizer !== 'none';
     showSyncToast(
-      syncPrefs.scanStores
+      (syncPrefs.scanStores
         ? `⟳ Scanning stores & auto-summarizing (${syncPrefs.summarizer === 'auto' ? 'agy Hydrogen → Gemini API' : syncPrefs.summarizer})…`
-        : '⟳ Syncing MemPalace & Temporal KG…',
+        : '⟳ Syncing MemPalace & Temporal KG…') + (retryFailed ? ' · retrying failed summaries' : ''),
       'ok',
       true
     );
@@ -7473,6 +7503,7 @@
         agy_model: syncPrefs.agyModel,
         gemini_model: syncPrefs.geminiModel,
         max_summarize: syncPrefs.maxSummarize,
+        retry_failed: retryFailed,
       };
       const resp = await fetch('/api/sync', {
         method: 'POST',
@@ -7490,6 +7521,12 @@
       if (!resp.ok || !data.ok) {
         showSyncToast('Sync failed: ' + (data.error || ('HTTP ' + resp.status)), 'err', false);
         return null;
+      }
+      // The server accepted this request (a 409 above followed someone else's job instead), so the
+      // one-shot retry has been used.
+      if (retryFailed) {
+        retryFailedOnce = false;
+        if (syncRetryFailedEl) syncRetryFailedEl.checked = false;
       }
       if (resp.status === 202 && data.started) {
         return await followSyncJob(data.job_id || null);

@@ -371,6 +371,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
       <span>Scan latest chats on Sync</span>
       <input id="sync-scan-stores" type="checkbox" checked />
     </label>
+    <label class="tune-check" title="One-shot: the next Sync also re-sends chats whose summary failed before, using the summarizer above. Turns itself off once that Sync starts; never saved.">
+      <span>Retry failed summaries (next Sync only)</span>
+      <input id="sync-retry-failed" type="checkbox" />
+    </label>
   </div>
 
   <div class="tune-sec" style="display:flex;flex-direction:row;gap:6px;">
